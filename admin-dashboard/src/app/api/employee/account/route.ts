@@ -36,15 +36,8 @@ function comparePinHash(pin: string, storedHash: string, storedSalt: string): bo
   return timingSafeEqual(derived, expected);
 }
 
-function strongPasswordValid(value: string): boolean {
-  return (
-    typeof value === 'string' &&
-    value.length >= 12 &&
-    value.length <= 128 &&
-    /[a-z]/.test(value) &&
-    /[A-Z]/.test(value) &&
-    /\d/.test(value)
-  );
+function passwordValid(value: string): boolean {
+  return typeof value === 'string' && value.length >= 6 && value.length <= 128;
 }
 
 async function verifyEmployeeCaller(req: NextRequest, { requireReady = true } = {}) {
@@ -80,12 +73,12 @@ export async function POST(req: NextRequest) {
     if (action === 'completeInitialPasswordChange') {
       const { uid, ref } = await verifyEmployeeCaller(req, { requireReady: false });
       const password = String(body.password || '');
-      if (!strongPasswordValid(password) || password === DEFAULT_INITIAL_PASSWORD) {
+      if (!passwordValid(password) || password === DEFAULT_INITIAL_PASSWORD) {
         return NextResponse.json(
           {
             success: false,
             message:
-              'Gunakan kata sandi baru 12–128 karakter dengan huruf besar, huruf kecil, dan angka serta berbeda dari kata sandi awal.',
+              'Gunakan kata sandi baru minimal 6 karakter dan berbeda dari kata sandi awal.',
           },
           { status: 400 }
         );

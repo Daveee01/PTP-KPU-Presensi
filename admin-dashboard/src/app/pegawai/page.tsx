@@ -27,10 +27,9 @@ import {
   CheckCircle2,
   XCircle,
   Clock,
-  Eye,
-  EyeOff,
   AlertCircle,
   Trash2,
+  ShieldOff,
 } from 'lucide-react';
 
 const ONLINE_STALE_MS = 5 * 60 * 1000;
@@ -82,6 +81,7 @@ export default function PegawaiPage() {
     approvePendingEmployee,
     rejectPendingEmployee,
     resetEmployeePassword,
+    resetEmployeePin,
   } = useWorkspace();
   const { user: currentAdmin } = useAdminAuth();
   const { showToast, confirmAction } = useFeedback();
@@ -103,11 +103,6 @@ export default function PegawaiPage() {
   const [subdepartmentId, setSubdepartmentId] = useState<string>(
     DEPARTMENTS[0].subdepartments[0].id
   );
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showNewPassword, setShowNewPassword] = useState(false);
-  const [passwordTouched, setPasswordTouched] = useState(false);
-  const [confirmTouched, setConfirmTouched] = useState(false);
   const [formError, setFormError] = useState('');
 
   const selectedRoleMeta = ROLES.find((r) => r.id === role) || ROLES[6];
@@ -115,19 +110,6 @@ export default function PegawaiPage() {
   const requiresSubdepartment = selectedRoleMeta.requiresSubdepartment;
   const isKepalaDivisi = role === 'kepala_divisi';
   const currentDept = DEPARTMENTS.find((d) => d.id === departmentId) || DEPARTMENTS[0];
-
-  const passwordError = useMemo(() => {
-    if (!newPassword) return '';
-    if (newPassword.length < 6) return 'Kata sandi baru minimal 6 karakter.';
-    if (newPassword.length > 128) return 'Kata sandi baru maksimal 128 karakter.';
-    return '';
-  }, [newPassword]);
-
-  const confirmError = useMemo(() => {
-    if (!newPassword) return '';
-    if (confirmPassword !== newPassword) return 'Konfirmasi kata sandi tidak cocok.';
-    return '';
-  }, [newPassword, confirmPassword]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
@@ -156,11 +138,6 @@ export default function PegawaiPage() {
     setSelectedDivision(DIVISIONS[0]);
     setDepartmentId(DEPARTMENTS[0].id);
     setSubdepartmentId(DEPARTMENTS[0].subdepartments[0].id);
-    setNewPassword('');
-    setConfirmPassword('');
-    setShowNewPassword(false);
-    setPasswordTouched(false);
-    setConfirmTouched(false);
     setFormError('');
     setIsModalOpen(true);
   };
@@ -177,11 +154,6 @@ export default function PegawaiPage() {
     setSelectedDivision(extractDivisionFromPosition(emp.positionLabel));
     setDepartmentId(dept.id);
     setSubdepartmentId(roleMeta.requiresSubdepartment ? resolvedSlug : '');
-    setNewPassword('');
-    setConfirmPassword('');
-    setShowNewPassword(false);
-    setPasswordTouched(false);
-    setConfirmTouched(false);
     setFormError('');
     setIsModalOpen(true);
   };
@@ -224,18 +196,6 @@ export default function PegawaiPage() {
       setFormError('Pilih subbagian penugasan pegawai.');
       return;
     }
-    if (editingEmployee && newPassword.length > 0) {
-      setPasswordTouched(true);
-      setConfirmTouched(true);
-      if (passwordError) {
-        setFormError(passwordError);
-        return;
-      }
-      if (confirmError) {
-        setFormError(confirmError);
-        return;
-      }
-    }
 
     setIsSubmitting(true);
     try {
@@ -255,7 +215,6 @@ export default function PegawaiPage() {
         ? await updateEmployee({
             ...payload,
             uid: editingEmployee.id,
-            ...(newPassword.length > 0 ? { newPassword } : {}),
           })
         : await addEmployee(payload);
 
@@ -382,6 +341,23 @@ export default function PegawaiPage() {
       showToast('success', 'Kata Sandi Direset', res.message);
     } else {
       showToast('error', 'Gagal Mereset Kata Sandi', res.message);
+    }
+  };
+
+  const handleResetPin = async (emp: Employee) => {
+    const ok = await confirmAction({
+      title: 'Reset PIN Presensi Pegawai?',
+      message: `PIN presensi milik ${emp.name} (${emp.nip}) akan dihapus. Pegawai wajib membuat PIN 6 digit baru saat masuk ke aplikasi berikutnya.`,
+      confirmLabel: 'Reset PIN',
+      variant: 'primary',
+    });
+    if (!ok) return;
+
+    const res = await resetEmployeePin(emp.id);
+    if (res.success) {
+      showToast('success', 'PIN Presensi Direset', res.message);
+    } else {
+      showToast('error', 'Gagal Mereset PIN', res.message);
     }
   };
 
@@ -624,7 +600,7 @@ export default function PegawaiPage() {
                               type="button"
                               onClick={() => openEditModal(emp)}
                               aria-label={`Ubah data ${emp.name}`}
-                              title="Ubah data & kata sandi"
+                              title="Ubah data"
                               className="p-2 text-slate-500 hover:text-[#07142F] hover:bg-slate-100 rounded-lg transition-colors"
                             >
                               <Pencil className="w-4 h-4" />
@@ -640,6 +616,17 @@ export default function PegawaiPage() {
                                 >
                                   <KeyRound className="w-4 h-4" />
                                 </button>
+                                {emp.hasPin && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleResetPin(emp)}
+                                    aria-label={`Reset PIN ${emp.name}`}
+                                    title="Reset PIN presensi"
+                                    className="p-2 text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-colors"
+                                  >
+                                    <ShieldOff className="w-4 h-4" />
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => handleToggleActive(emp)}
@@ -723,20 +710,40 @@ export default function PegawaiPage() {
                           <Pencil className="w-4 h-4" />
                         </button>
                         {!isSelf && (
-                          <button
-                            type="button"
-                            onClick={() => handleToggleActive(emp)}
-                            aria-label={
-                              emp.active ? `Nonaktifkan ${emp.name}` : `Aktifkan ${emp.name}`
-                            }
-                            className="p-2 text-slate-500 hover:text-rose-700 rounded-lg"
-                          >
-                            {emp.active ? (
-                              <UserX className="w-4 h-4" />
-                            ) : (
-                              <UserCheck className="w-4 h-4" />
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleResetPassword(emp)}
+                              aria-label={`Reset kata sandi ${emp.name}`}
+                              className="p-2 text-slate-500 hover:text-amber-700 rounded-lg"
+                            >
+                              <KeyRound className="w-4 h-4" />
+                            </button>
+                            {emp.hasPin && (
+                              <button
+                                type="button"
+                                onClick={() => handleResetPin(emp)}
+                                aria-label={`Reset PIN ${emp.name}`}
+                                className="p-2 text-slate-500 hover:text-indigo-700 rounded-lg"
+                              >
+                                <ShieldOff className="w-4 h-4" />
+                              </button>
                             )}
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleActive(emp)}
+                              aria-label={
+                                emp.active ? `Nonaktifkan ${emp.name}` : `Aktifkan ${emp.name}`
+                              }
+                              className="p-2 text-slate-500 hover:text-rose-700 rounded-lg"
+                            >
+                              {emp.active ? (
+                                <UserX className="w-4 h-4" />
+                              ) : (
+                                <UserCheck className="w-4 h-4" />
+                              )}
+                            </button>
+                          </>
                         )}
                         {canDeletePermanently && (
                           <button
@@ -975,122 +982,6 @@ export default function PegawaiPage() {
                       ))}
                     </select>
                   </div>
-                )}
-
-                {editingEmployee && (
-                  <fieldset className="pt-3 border-t border-slate-200 space-y-3">
-                    <legend className="text-xs font-bold text-slate-800 px-0">
-                      Ganti Kata Sandi Pegawai (Opsional)
-                    </legend>
-                    <p id="emp-password-hint" className="text-[11px] text-slate-500">
-                      Minimal 6 karakter. Kosongkan jika tidak ingin mengganti kata sandi pegawai.
-                    </p>
-
-                    <div>
-                      <label
-                        htmlFor="emp-new-password"
-                        className="block text-xs font-semibold text-slate-700 mb-1"
-                      >
-                        Kata Sandi Baru
-                      </label>
-                      <div className="relative">
-                        <input
-                          id="emp-new-password"
-                          name="newPassword"
-                          type={showNewPassword ? 'text' : 'password'}
-                          autoComplete="new-password"
-                          minLength={6}
-                          maxLength={128}
-                          aria-describedby={
-                            passwordTouched && passwordError
-                              ? 'emp-password-hint emp-password-error'
-                              : 'emp-password-hint'
-                          }
-                          aria-invalid={passwordTouched && Boolean(passwordError) ? 'true' : 'false'}
-                          placeholder="Masukkan kata sandi baru (opsional)"
-                          value={newPassword}
-                          onChange={(e) => {
-                            setNewPassword(e.target.value);
-                            if (formError) setFormError('');
-                          }}
-                          onBlur={() => {
-                            if (newPassword.length > 0) setPasswordTouched(true);
-                          }}
-                          className={`w-full px-3 py-2 pr-10 bg-slate-50 border rounded-lg text-sm ${
-                            passwordTouched && passwordError
-                              ? 'border-rose-400 bg-rose-50/40'
-                              : 'border-slate-200'
-                          }`}
-                        />
-                        <button
-                          type="button"
-                          aria-pressed={showNewPassword}
-                          aria-label={
-                            showNewPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'
-                          }
-                          onClick={() => setShowNewPassword((prev) => !prev)}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 rounded"
-                        >
-                          {showNewPassword ? (
-                            <EyeOff className="w-4 h-4" aria-hidden="true" />
-                          ) : (
-                            <Eye className="w-4 h-4" aria-hidden="true" />
-                          )}
-                        </button>
-                      </div>
-                      {passwordTouched && passwordError && (
-                        <p
-                          id="emp-password-error"
-                          className="mt-1 text-xs text-rose-700 flex items-center gap-1"
-                        >
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                          <span>{passwordError}</span>
-                        </p>
-                      )}
-                    </div>
-
-                    {newPassword.length > 0 && (
-                      <div>
-                        <label
-                          htmlFor="emp-confirm-password"
-                          className="block text-xs font-semibold text-slate-700 mb-1"
-                        >
-                          Konfirmasi Kata Sandi Baru
-                        </label>
-                        <input
-                          id="emp-confirm-password"
-                          name="confirmPassword"
-                          type={showNewPassword ? 'text' : 'password'}
-                          autoComplete="new-password"
-                          aria-describedby={
-                            confirmTouched && confirmError ? 'emp-confirm-error' : undefined
-                          }
-                          aria-invalid={confirmTouched && Boolean(confirmError) ? 'true' : 'false'}
-                          placeholder="Ulangi kata sandi baru"
-                          value={confirmPassword}
-                          onChange={(e) => {
-                            setConfirmPassword(e.target.value);
-                            if (formError) setFormError('');
-                          }}
-                          onBlur={() => setConfirmTouched(true)}
-                          className={`w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm ${
-                            confirmTouched && confirmError
-                              ? 'border-rose-400 bg-rose-50/40'
-                              : 'border-slate-200'
-                          }`}
-                        />
-                        {confirmTouched && confirmError && (
-                          <p
-                            id="emp-confirm-error"
-                            className="mt-1 text-xs text-rose-700 flex items-center gap-1"
-                          >
-                            <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                            <span>{confirmError}</span>
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </fieldset>
                 )}
 
                 <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-2.5">

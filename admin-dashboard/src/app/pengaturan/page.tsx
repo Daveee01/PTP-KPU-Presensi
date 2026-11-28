@@ -556,12 +556,10 @@ export default function PengaturanPage() {
           {/* Sticky Save Bar */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <div className="text-xs text-slate-500">
-              {isDirty ? (
+              {isDirty && (
                 <span className="text-amber-700 font-semibold">
                   Terdapat perubahan yang belum disimpan ke server.
                 </span>
-              ) : (
-                <span>Seluruh pengaturan tersinkronisasi dengan Firestore.</span>
               )}
             </div>
             <div className="flex items-center gap-2.5">

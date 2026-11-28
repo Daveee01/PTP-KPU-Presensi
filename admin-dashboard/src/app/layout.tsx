@@ -21,6 +21,11 @@ export const metadata: Metadata = {
   title: 'Sistem Presensi KPU Sulawesi Utara — Portal Administrator',
   description:
     'Portal kendali kehadiran pegawai, verifikasi geofencing, persetujuan izin & cuti, dan kalkulasi tunjangan kinerja KPU Provinsi Sulawesi Utara.',
+  icons: {
+    icon: '/images/logo_kpu_sulut_circle.png',
+    shortcut: '/images/logo_kpu_sulut_circle.png',
+    apple: '/images/logo_kpu_sulut_circle.png',
+  },
 };
 
 export const viewport: Viewport = {

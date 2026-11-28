@@ -123,13 +123,8 @@ class _ChangePasswordPanelState extends State<ChangePasswordPanel> {
                           ),
                         ),
                         validator: (v) =>
-                            v == null ||
-                                v.length < 12 ||
-                                v.length > 128 ||
-                                !RegExp('[a-z]').hasMatch(v) ||
-                                !RegExp('[A-Z]').hasMatch(v) ||
-                                !RegExp('[0-9]').hasMatch(v)
-                            ? 'Kata sandi belum memenuhi syarat keamanan'
+                            v == null || v.length < 6 || v.length > 128
+                            ? 'Kata sandi minimal 6 karakter'
                             : null,
                       ),
                       const SizedBox(height: 10),
@@ -144,13 +139,7 @@ class _ChangePasswordPanelState extends State<ChangePasswordPanel> {
                         ),
                         child: Column(
                           children: [
-                            _requirementRow('Minimal 12 karakter', _password.text.length >= 12),
-                            const SizedBox(height: 4),
-                            _requirementRow('Huruf besar (A–Z)', RegExp('[A-Z]').hasMatch(_password.text)),
-                            const SizedBox(height: 4),
-                            _requirementRow('Huruf kecil (a–z)', RegExp('[a-z]').hasMatch(_password.text)),
-                            const SizedBox(height: 4),
-                            _requirementRow('Mengandung angka (0–9)', RegExp('[0-9]').hasMatch(_password.text)),
+                            _requirementRow('Minimal 6 karakter', _password.text.length >= 6),
                           ],
                         ),
                       ),

@@ -32,6 +32,7 @@ export const updateManagedUser = onCall(standardOptions, (request) => userServic
 export const setUserActive = onCall(standardOptions, (request) => userService.setUserActive(request));
 export const deleteInactiveUser = onCall(standardOptions, (request) => userService.deleteInactiveUser(request));
 export const resetUserPassword = onCall(secretOptions, (request) => userService.resetUserPassword(request));
+export const resetUserPin = onCall(standardOptions, (request) => userService.resetUserPin(request));
 export const changeOwnNip = onCall(standardOptions, (request) => userService.changeOwnNip(request));
 export const changeOwnPassword = onCall(standardOptions, (request) => userService.changeOwnPassword(request));
 export const completeInitialPasswordChange = onCall(secretOptions, (request) =>

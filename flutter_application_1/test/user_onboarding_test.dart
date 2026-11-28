@@ -36,13 +36,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(submitted, isNull);
       expect(
-        find.text('Kata sandi belum memenuhi syarat keamanan'),
+        find.text('Kata sandi minimal 6 karakter'),
         findsOneWidget,
       );
 
       await tester.enterText(
         find.byType(TextFormField).first,
-        'Personal-Password-123',
+        'sandi6',
       );
       await tester.enterText(find.byType(TextFormField).last, 'wrong');
       await tester.ensureVisible(find.text('Simpan Kata Sandi Baru'));
@@ -53,12 +53,12 @@ void main() {
 
       await tester.enterText(
         find.byType(TextFormField).last,
-        'Personal-Password-123',
+        'sandi6',
       );
       await tester.ensureVisible(find.text('Simpan Kata Sandi Baru'));
       await tester.tap(find.text('Simpan Kata Sandi Baru'));
       await tester.pumpAndSettle();
-      expect(submitted, 'Personal-Password-123');
+      expect(submitted, 'sandi6');
       expect(tester.takeException(), isNull);
     },
   );

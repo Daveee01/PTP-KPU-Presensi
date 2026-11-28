@@ -70,18 +70,11 @@ export function validateAssignment(input) {
 }
 
 export function passwordValid(value) {
-  return (
-    typeof value === 'string' &&
-    value.length >= 12 &&
-    value.length <= 128 &&
-    /[a-z]/.test(value) &&
-    /[A-Z]/.test(value) &&
-    /\d/.test(value)
-  );
+  return typeof value === 'string' && value.length >= 6 && value.length <= 128;
 }
 
 export function userPasswordValid(value) {
-  return typeof value === 'string' && value.length >= 6 && value.length <= 128;
+  return passwordValid(value);
 }
 
 export async function verifyOwnProfile(db, request, { ready = true } = {}) {
@@ -456,6 +449,30 @@ export function createUserService({ auth, db, initialPassword, fieldValue = Fiel
       return { uid, reset: true };
     },
 
+    async resetUserPin(request) {
+      await requireAdmin(request);
+      const uid = request.data?.uid;
+      if (typeof uid !== 'string' || uid.trim().length === 0) {
+        throw new HttpsError('invalid-argument', 'UID pengguna wajib diisi.');
+      }
+      if (uid === request.auth.uid) {
+        throw new HttpsError('failed-precondition', 'Tidak dapat mereset PIN akun Anda sendiri dari menu ini.');
+      }
+      const ref = db.collection('users').doc(uid);
+      const snapshot = await ref.get();
+      if (!snapshot.exists) {
+        throw new HttpsError('not-found', 'Pengguna tidak ditemukan.');
+      }
+      await db.collection('userSecrets').doc(uid).delete().catch(() => {});
+      await ref.update({
+        hasPin: false,
+        pin: fieldValue.delete(),
+        updatedAt: fieldValue.serverTimestamp(),
+        updatedBy: request.auth.uid,
+      });
+      return { uid, resetPin: true };
+    },
+
     async changeOwnNip(request) {
       const { profile, ref } = await ownProfile(request, { ready: true });
       const newNip = typeof request.data?.newNip === 'string' ? request.data.newNip.trim() : '';
@@ -518,7 +535,7 @@ export function createUserService({ auth, db, initialPassword, fieldValue = Fiel
       if (!passwordValid(password) || password === initialPassword()) {
         throw new HttpsError(
           'invalid-argument',
-          'Gunakan password baru 12–128 karakter, dengan huruf besar, huruf kecil dan angka; berbeda dari password awal.'
+          'Gunakan password baru minimal 6 karakter dan berbeda dari password awal.'
         );
       }
       const operation = randomUUID();

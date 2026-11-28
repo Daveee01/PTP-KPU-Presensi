@@ -172,15 +172,6 @@ export async function POST(req: NextRequest) {
         );
       }
       const data = validateUserFields(body);
-      const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
-      const hasNewPassword = newPassword.length > 0;
-      if (hasNewPassword && (newPassword.length < 6 || newPassword.length > 128)) {
-        return NextResponse.json(
-          { success: false, message: 'Kata sandi baru minimal 6 karakter.' },
-          { status: 400 }
-        );
-      }
-
       const ref = adminDb.collection('users').doc(uid);
       const snap = await ref.get();
       if (!snap.exists) {
@@ -190,43 +181,19 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const authPatch: { displayName: string; password?: string } = { displayName: data.name };
-      if (hasNewPassword) {
-        authPatch.password = newPassword;
-      }
-      await adminAuth.updateUser(uid, authPatch);
+      await adminAuth.updateUser(uid, { displayName: data.name });
 
-      const updatePatch: Record<string, unknown> = {
+      await ref.update({
         ...data,
         password: FieldValue.delete(),
         pin: FieldValue.delete(),
         updatedAt: FieldValue.serverTimestamp(),
         updatedBy: caller.uid,
-      };
-
-      if (hasNewPassword) {
-        updatePatch.mustChangePassword = false;
-        updatePatch.passwordChangedAt = FieldValue.serverTimestamp();
-        if (uid !== caller.uid) {
-          const sessionVersion = randomUUID();
-          const userRecord = await adminAuth.getUser(uid);
-          await adminAuth.setCustomUserClaims(uid, {
-            ...userRecord.customClaims,
-            sessionVersion,
-          });
-          await adminAuth.revokeRefreshTokens(uid);
-          updatePatch.sessionVersion = sessionVersion;
-          updatePatch.isOnline = false;
-        }
-      }
-
-      await ref.update(updatePatch);
+      });
       return NextResponse.json({
         success: true,
         uid,
-        message: hasNewPassword
-          ? 'Data pegawai dan kata sandi baru berhasil diperbarui.'
-          : 'Data pegawai berhasil diperbarui.',
+        message: 'Data pegawai berhasil diperbarui.',
       });
     }
 
@@ -274,6 +241,44 @@ export async function POST(req: NextRequest) {
         success: true,
         uid,
         message: `Kata sandi direset ke kata sandi awal (${DEFAULT_INITIAL_PASSWORD}). Pegawai wajib menggantinya saat login berikutnya.`,
+      });
+    }
+
+    if (action === 'resetPin') {
+      const uid = String(body.uid || '').trim();
+      if (!uid) {
+        return NextResponse.json(
+          { success: false, message: 'UID pengguna wajib diisi.' },
+          { status: 400 }
+        );
+      }
+      if (uid === caller.uid) {
+        return NextResponse.json(
+          { success: false, message: 'Tidak dapat mereset PIN akun Anda sendiri dari menu ini.' },
+          { status: 400 }
+        );
+      }
+      const ref = adminDb.collection('users').doc(uid);
+      const snap = await ref.get();
+      if (!snap.exists) {
+        return NextResponse.json(
+          { success: false, message: 'Pengguna tidak ditemukan.' },
+          { status: 404 }
+        );
+      }
+
+      await adminDb.collection('userSecrets').doc(uid).delete().catch(() => {});
+      await ref.update({
+        hasPin: false,
+        pin: FieldValue.delete(),
+        updatedAt: FieldValue.serverTimestamp(),
+        updatedBy: caller.uid,
+      });
+
+      return NextResponse.json({
+        success: true,
+        uid,
+        message: 'PIN presensi berhasil direset. Pegawai wajib membuat PIN 6 digit baru saat login berikutnya.',
       });
     }
 

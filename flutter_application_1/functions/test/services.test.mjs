@@ -385,6 +385,17 @@ test('no-unit roles skip department/subdepartment; register, approve, admin pass
   assert.equal(usersAuth.get(reg.uid).email, '199501012022011099@nip.hadir.invalid');
   assert.equal(db._store.get('users/nip_199501012022011005').nip, '199501012022011099');
 
+  // Admin resets user PIN
+  db._store.set('userSecrets/nip_199501012022011005', { pinHash: 'abc', pinSalt: 'def' });
+  await db.collection('users').doc(reg.uid).update({ hasPin: true });
+  const pinReset = await svc.resetUserPin({
+    auth: { uid: 'admin-1', token: { sessionVersion: 'adm-1' } },
+    data: { uid: reg.uid },
+  });
+  assert.equal(pinReset.resetPin, true);
+  assert.equal(db._store.get('users/nip_199501012022011005').hasPin, false);
+  assert.equal(db._store.has('userSecrets/nip_199501012022011005'), false);
+
   // Active account cannot be permanently deleted until deactivated first
   await assert.rejects(
     svc.deleteInactiveUser({

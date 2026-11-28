@@ -50,7 +50,6 @@ export interface CreateEmployeeInput {
 
 export interface UpdateEmployeeInput extends CreateEmployeeInput {
   uid: string;
-  newPassword?: string;
 }
 
 interface WorkspaceContextType {
@@ -66,6 +65,7 @@ interface WorkspaceContextType {
   approvePendingEmployee: (uid: string) => Promise<ActionResult>;
   rejectPendingEmployee: (uid: string, reason?: string) => Promise<ActionResult>;
   resetEmployeePassword: (uid: string) => Promise<ActionResult>;
+  resetEmployeePin: (uid: string) => Promise<ActionResult>;
   reviewLeaveRequest: (
     requestId: string,
     status: 'Disetujui' | 'Ditolak',
@@ -423,7 +423,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           subdepartmentId: normalizedSub,
           role: input.role,
         });
-      const hasNewPassword = Boolean(input.newPassword && input.newPassword.length > 0);
 
       return callAdminUsersApi({
         action: 'update',
@@ -434,7 +433,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         departmentId: normalizedDept,
         subdepartmentId: normalizedSub,
         positionLabel: cleanPos,
-        ...(hasNewPassword ? { newPassword: input.newPassword } : {}),
       });
     },
     []
@@ -464,6 +462,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const resetEmployeePassword = useCallback(async (uid: string): Promise<ActionResult> => {
     return callAdminUsersApi({ action: 'resetPassword', uid });
+  }, []);
+
+  const resetEmployeePin = useCallback(async (uid: string): Promise<ActionResult> => {
+    return callAdminUsersApi({ action: 'resetPin', uid });
   }, []);
 
   const reviewLeaveRequest = useCallback(
@@ -542,6 +544,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         approvePendingEmployee,
         rejectPendingEmployee,
         resetEmployeePassword,
+        resetEmployeePin,
         reviewLeaveRequest,
         updateSettings,
         refresh,
