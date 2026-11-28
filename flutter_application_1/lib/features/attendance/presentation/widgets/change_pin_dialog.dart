@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import '../../../../core/data/app_store.dart';
+import '../../../../core/firebase/backend_api_client.dart';
 import '../../../../core/ui/components.dart';
 
 const _weakPins = {
@@ -57,12 +58,28 @@ class _ChangePinDialogState extends State<ChangePinDialog> {
 
     try {
       final hasPin = widget.store.currentUser?.hasPin == true;
-      await FirebaseFunctions.instanceFor(region: 'asia-southeast2')
-          .httpsCallable('setAttendancePin')
-          .call(<String, dynamic>{
-            if (hasPin) 'currentPin': _oldPinController.text.trim(),
-            'newPin': _newPinController.text.trim(),
+      final payload = <String, dynamic>{
+        if (hasPin) 'currentPin': _oldPinController.text.trim(),
+        'newPin': _newPinController.text.trim(),
+      };
+      try {
+        await FirebaseFunctions.instanceFor(region: 'asia-southeast2')
+            .httpsCallable('setAttendancePin')
+            .call(payload);
+      } on FirebaseFunctionsException catch (e) {
+        final code = e.code.toLowerCase();
+        if (code == 'not-found' ||
+            code == 'unimplemented' ||
+            code == 'unavailable' ||
+            code == 'internal') {
+          await BackendApiClient.postJson('/api/employee/account', {
+            'action': 'setPin',
+            ...payload,
           });
+        } else {
+          rethrow;
+        }
+      }
 
       if (widget.store.currentUser != null) {
         widget.store.setCurrentUser(

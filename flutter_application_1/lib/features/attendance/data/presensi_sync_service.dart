@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../domain/attendance.dart';
 import '../../leave/domain/leave_request.dart';
 import '../../../core/data/workspace_repository.dart';
+import '../../../core/firebase/backend_api_client.dart';
 import '../../../core/utils/date_time.dart';
 
 class ServerAttendanceResponse {
@@ -48,38 +49,49 @@ class PresensiSyncService {
     bool isMocked = false,
     String? selfieUrl,
   }) async {
+    final payload = <String, dynamic>{
+      'action': isCheckOut ? 'check_out' : 'check_in',
+      'authMethod': authMethod,
+      if (pin != null && pin.isNotEmpty) 'pin': pin,
+      if (latitude != null) 'latitude': latitude,
+      if (longitude != null) 'longitude': longitude,
+      if (accuracyMeters != null) 'accuracyMeters': accuracyMeters,
+      'isMocked': isMocked,
+      if (selfieUrl != null && selfieUrl.isNotEmpty) 'selfieUrl': selfieUrl,
+    };
+
+    Map<String, dynamic> data;
     try {
       final callable = _functions.httpsCallable('recordAttendance');
-      final response = await callable.call(<String, dynamic>{
-        'action': isCheckOut ? 'check_out' : 'check_in',
-        'authMethod': authMethod,
-        if (pin != null && pin.isNotEmpty) 'pin': pin,
-        if (latitude != null) 'latitude': latitude,
-        if (longitude != null) 'longitude': longitude,
-        if (accuracyMeters != null) 'accuracyMeters': accuracyMeters,
-        'isMocked': isMocked,
-        if (selfieUrl != null && selfieUrl.isNotEmpty) 'selfieUrl': selfieUrl,
-      });
-
-      final data = Map<String, dynamic>.from(response.data as Map);
-      return ServerAttendanceResponse(
-        id: data['id']?.toString() ?? '',
-        mode: data['mode']?.toString() ?? 'WFO',
-        dateKey: data['dateKey']?.toString() ?? dayKey(witaNow()),
-        entered: parseWitaIso(data['masukIso'].toString()),
-        exited: data['keluarIso'] == null
-            ? null
-            : parseWitaIso(data['keluarIso'].toString()),
-        lateMinutes: (data['lateMinutes'] as num?)?.toInt() ?? 0,
-        earlyLeaveMinutes: (data['earlyLeaveMinutes'] as num?)?.toInt() ?? 0,
-        distanceMeters: (data['distanceMeters'] as num?)?.toInt() ?? 0,
-        status: data['status']?.toString() ?? 'Tepat Waktu',
-      );
+      final response = await callable.call(payload);
+      data = Map<String, dynamic>.from(response.data as Map);
     } on FirebaseFunctionsException catch (e) {
-      throw StorageException(
-        e.message ?? 'Presensi gagal diproses oleh server (${e.code}).',
-      );
+      final code = e.code.toLowerCase();
+      if (code == 'not-found' ||
+          code == 'unimplemented' ||
+          code == 'unavailable' ||
+          code == 'internal') {
+        data = await BackendApiClient.postJson('/api/employee/attendance', payload);
+      } else {
+        throw StorageException(
+          e.message ?? 'Presensi gagal diproses oleh server (${e.code}).',
+        );
+      }
     }
+
+    return ServerAttendanceResponse(
+      id: data['id']?.toString() ?? '',
+      mode: data['mode']?.toString() ?? 'WFO',
+      dateKey: data['dateKey']?.toString() ?? dayKey(witaNow()),
+      entered: parseWitaIso(data['masukIso'].toString()),
+      exited: data['keluarIso'] == null
+          ? null
+          : parseWitaIso(data['keluarIso'].toString()),
+      lateMinutes: (data['lateMinutes'] as num?)?.toInt() ?? 0,
+      earlyLeaveMinutes: (data['earlyLeaveMinutes'] as num?)?.toInt() ?? 0,
+      distanceMeters: (data['distanceMeters'] as num?)?.toInt() ?? 0,
+      status: data['status']?.toString() ?? 'Tepat Waktu',
+    );
   }
 
   /// Fetches today's attendance directly from Firestore `presensi` for the signed-in employee.

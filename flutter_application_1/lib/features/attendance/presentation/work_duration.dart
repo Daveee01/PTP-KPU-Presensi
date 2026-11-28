@@ -79,8 +79,28 @@ class _WorkDurationState extends State<WorkDuration> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              text('Durasi Kerja Efektif', size: 12, color: muted, weight: FontWeight.w600),
-              text('$pct% target harian', size: 12, color: navy, weight: FontWeight.w700, tabular: true),
+              Expanded(
+                child: text(
+                  'Durasi Kerja Efektif',
+                  size: 12,
+                  color: muted,
+                  weight: FontWeight.w600,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: text(
+                  '$pct% target harian',
+                  size: 12,
+                  color: navy,
+                  weight: FontWeight.w700,
+                  tabular: true,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 8),

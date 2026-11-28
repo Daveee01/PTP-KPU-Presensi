@@ -66,7 +66,7 @@ export default function TukinPage() {
   const breakdowns = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return data.employees
-      .filter((emp) => emp.active !== false)
+      .filter((emp) => emp.active !== false && !emp.isAdmin)
       .filter(
         (emp) =>
           !q ||
@@ -142,7 +142,7 @@ export default function TukinPage() {
       [
         String(idx + 1),
         b.employee.name,
-        b.employee.nip,
+        b.employee.nip ? `="${b.employee.nip}"` : '',
         resolveUnitDisplay({
           departmentId: b.employee.departmentId,
           subdepartmentId: b.employee.subdepartmentId,
@@ -193,7 +193,7 @@ export default function TukinPage() {
         title="Tunjangan Kinerja (Tukin)"
         subtitle={`Periode ${activeOption.label} • Mengacu Perpres 126/2017 & Perpres 11/2016`}
       />
-      <main className="p-4 sm:p-6 xl:p-8 space-y-5 w-full max-w-[1440px]">
+      <main className="mx-auto p-4 sm:p-6 xl:p-8 space-y-5 w-full max-w-[1440px]">
         {/* Summary Strip */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <div className="bg-[#07142F] text-white p-5 rounded-xl border border-[#16366C]">
@@ -320,6 +320,18 @@ export default function TukinPage() {
 
         {/* Tukin Breakdown Table */}
         <section className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div className="px-5 py-3 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-slate-600">
+            <span className="font-semibold text-slate-800">Keterangan Istilah:</span>
+            <span>
+              <strong className="text-amber-800">TL</strong> = Terlambat (melewati jam masuk)
+            </span>
+            <span>
+              <strong className="text-amber-800">PSW</strong> = Pulang Sebelum Waktunya (pulang cepat)
+            </span>
+            <span>
+              <strong className="text-amber-800">TAP</strong> = Tidak Absen Pulang
+            </span>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm min-w-[960px]">
               <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500">
@@ -373,7 +385,10 @@ export default function TukinPage() {
                             </span>
                           )}
                           {(b.lateDays > 0 || b.earlyLeaveDays > 0 || b.missedCheckOutDays > 0) && (
-                            <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 font-medium">
+                            <span
+                              title="TL: Terlambat · PSW: Pulang Sebelum Waktunya · TAP: Tidak Absen Pulang"
+                              className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 font-medium cursor-help"
+                            >
                               {b.lateDays} TL · {b.earlyLeaveDays} PSW · {b.missedCheckOutDays} TAP
                             </span>
                           )}

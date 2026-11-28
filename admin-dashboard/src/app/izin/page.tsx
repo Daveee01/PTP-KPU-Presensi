@@ -32,14 +32,24 @@ export default function IzinPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [reviewTarget, busy]);
 
+  const adminUids = new Set(data.employees.filter((e) => e.isAdmin).map((e) => e.id));
+  const adminNips = new Set(
+    data.employees.filter((e) => e.isAdmin && e.nip).map((e) => e.nip.trim())
+  );
+  const employeeRequests = data.requests.filter(
+    (req) =>
+      !(req.uid && adminUids.has(req.uid)) &&
+      !(req.nip && adminNips.has(req.nip.trim()))
+  );
+
   const counts = {
-    Semua: data.requests.length,
-    Menunggu: data.requests.filter((r) => r.status === 'Menunggu').length,
-    Disetujui: data.requests.filter((r) => r.status === 'Disetujui').length,
-    Ditolak: data.requests.filter((r) => r.status === 'Ditolak').length,
+    Semua: employeeRequests.length,
+    Menunggu: employeeRequests.filter((r) => r.status === 'Menunggu').length,
+    Disetujui: employeeRequests.filter((r) => r.status === 'Disetujui').length,
+    Ditolak: employeeRequests.filter((r) => r.status === 'Ditolak').length,
   };
 
-  const filteredRequests = data.requests.filter(
+  const filteredRequests = employeeRequests.filter(
     (req) => filterStatus === 'Semua' || req.status === filterStatus
   );
 
@@ -79,7 +89,7 @@ export default function IzinPage() {
   return (
     <>
       <Topbar title="Persetujuan Izin & Cuti" />
-      <main className="p-4 sm:p-6 xl:p-8 space-y-5 w-full max-w-[1440px]">
+      <main className="mx-auto p-4 sm:p-6 xl:p-8 space-y-5 w-full max-w-[1440px]">
         {/* Status Tabs */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 flex-wrap">

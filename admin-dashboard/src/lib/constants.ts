@@ -1,4 +1,4 @@
-import { HolidayItem, WorkspaceData } from '@/types';
+import { HolidayItem, JobRoleId, WorkspaceData } from '@/types';
 import { DEFAULT_WORK_HOURS } from './attendance-policy';
 
 export const DEPARTMENTS = [
@@ -28,27 +28,111 @@ export const DEPARTMENTS = [
   },
 ] as const;
 
+export const ROLES: ReadonlyArray<{
+  id: JobRoleId;
+  label: string;
+  requiresDepartment: boolean;
+  requiresSubdepartment: boolean;
+}> = [
+  { id: 'ketua_kpu', label: 'Ketua KPU', requiresDepartment: false, requiresSubdepartment: false },
+  { id: 'sekretaris', label: 'Sekretaris', requiresDepartment: false, requiresSubdepartment: false },
+  { id: 'kepala_divisi', label: 'Kepala Divisi', requiresDepartment: false, requiresSubdepartment: false },
+  { id: 'kepala_bagian', label: 'Kepala Bagian', requiresDepartment: true, requiresSubdepartment: false },
+  { id: 'kepala_sub_bagian', label: 'Kepala Subbagian', requiresDepartment: true, requiresSubdepartment: true },
+  { id: 'jabatan_fungsional', label: 'Jabatan Fungsional', requiresDepartment: false, requiresSubdepartment: false },
+  { id: 'staff', label: 'Staf Pelaksana', requiresDepartment: true, requiresSubdepartment: true },
+  { id: 'jagat_saksana', label: 'Jagat Saksana', requiresDepartment: false, requiresSubdepartment: false },
+  { id: 'pramubakti', label: 'Pramubakti', requiresDepartment: false, requiresSubdepartment: false },
+];
+
+export const NO_UNIT_ROLES: ReadonlySet<JobRoleId> = new Set([
+  'ketua_kpu',
+  'sekretaris',
+  'kepala_divisi',
+  'jabatan_fungsional',
+  'jagat_saksana',
+  'pramubakti',
+]);
+
+export function isNoUnitRole(role?: string | null): boolean {
+  return Boolean(role && NO_UNIT_ROLES.has(role as JobRoleId));
+}
+
+export function isNoUnitPosition(positionLabel?: string | null, role?: string | null): boolean {
+  if (isNoUnitRole(role)) return true;
+  const label = (positionLabel || '').trim().toLowerCase();
+  if (!label) return false;
+  return (
+    label.includes('pramubakti') ||
+    label.includes('jagat saksana') ||
+    label.includes('jabatan fungsional') ||
+    label.includes('fungsional') ||
+    label.includes('kepala divisi') ||
+    label.includes('ketua divisi') ||
+    label.includes('kadiv') ||
+    label.includes('sekretaris') ||
+    label.includes('ketua kpu')
+  );
+}
+
+export function inferRoleFromEmployee(params: {
+  role?: string | null;
+  positionLabel?: string | null;
+  subdepartmentId?: string | null;
+  division?: string | null;
+}): JobRoleId {
+  const rawRole = (params.role || '').trim();
+  const text = `${params.positionLabel || ''} ${params.subdepartmentId || ''} ${params.division || ''}`
+    .trim()
+    .toLowerCase();
+
+  // Check explicit specific role IDs first
+  if (rawRole === 'ketua_kpu') return 'ketua_kpu';
+  if (rawRole === 'sekretaris') return 'sekretaris';
+  if (rawRole === 'kepala_divisi') return 'kepala_divisi';
+  if (rawRole === 'jabatan_fungsional') return 'jabatan_fungsional';
+  if (rawRole === 'jagat_saksana') return 'jagat_saksana';
+  if (rawRole === 'pramubakti') return 'pramubakti';
+
+  // Legacy accounts often stored role='staff' with positionLabel/subdepartmentId carrying the actual jabatan
+  if (text.includes('ketua kpu')) return 'ketua_kpu';
+  if (text.includes('sekretaris')) return 'sekretaris';
+  if (text.includes('kepala divisi') || text.includes('ketua divisi') || text.includes('kadiv')) {
+    return 'kepala_divisi';
+  }
+  if (text.includes('jabatan fungsional') || text.includes('fungsional')) return 'jabatan_fungsional';
+  if (text.includes('jagat saksana')) return 'jagat_saksana';
+  if (text.includes('pramubakti')) return 'pramubakti';
+
+  if (rawRole === 'kepala_bagian' || text.includes('kepala bagian')) return 'kepala_bagian';
+  if (rawRole === 'kepala_sub_bagian' || text.includes('kepala subbagian') || text.includes('kasubag')) {
+    return 'kepala_sub_bagian';
+  }
+  return 'staff';
+}
+
+export function getRoleLabel(role: JobRoleId | string): string {
+  return ROLES.find((r) => r.id === role)?.label ?? 'Staf Pelaksana';
+}
+
 export const POSITION_LABELS = [
-  'Ketua KPU Provinsi Sulut',
-  'Sekretaris KPU Provinsi Sulut',
-  'Ketua Divisi Teknis Penyelenggaraan Pemilu',
-  'Ketua Divisi Perencanaan Data & Informasi',
-  'Ketua Divisi Keuangan, Umum, Rumah Tangga & Logistik',
-  'Ketua Divisi Hukum & Pengawasan',
-  'Ketua Divisi Sosialisasi, Partisipasi Masyarakat & SDM',
-  'Kepala Bagian Keuangan, Umum dan Logistik',
-  'Kepala Bagian Teknis Penyelenggaraan Pemilu dan Hukum',
-  'Kepala Bagian Perencanaan, Data, Partisipasi, Humas & SDM',
-  'Kepala Subbagian Keuangan',
-  'Kepala Subbagian Umum dan Logistik',
-  'Kepala Subbagian Teknis Penyelenggaraan Pemilu',
-  'Kepala Subbagian Hukum',
-  'Kepala Subbagian Perencanaan Data dan Informasi',
-  'Kepala Subbagian Partisipasi, Humas & SDM',
+  'Ketua KPU',
+  'Sekretaris',
+  'Kepala Divisi',
+  'Kepala Bagian',
+  'Kepala Subbagian',
   'Jabatan Fungsional',
   'Staf Pelaksana',
   'Jagat Saksana',
   'Pramubakti',
+] as const;
+
+export const DIVISIONS = [
+  'Divisi Teknis Penyelenggaraan Pemilu',
+  'Divisi Perencanaan, Data dan Informasi',
+  'Divisi Keuangan, Umum, Rumah Tangga dan Logistik',
+  'Divisi Hukum dan Pengawasan',
+  'Divisi Sosialisasi, Pendidikan Pemilih, Partisipasi Masyarakat dan SDM',
 ] as const;
 
 export const ALL_SUBDEPARTMENTS = DEPARTMENTS.flatMap((d) =>
@@ -65,12 +149,6 @@ export const LEAVE_TYPES = [
   'Koreksi Absen',
 ] as const;
 
-export const ROLES = [
-  { id: 'kepala_bagian', label: 'Kepala Bagian' },
-  { id: 'kepala_sub_bagian', label: 'Kepala Subbagian' },
-  { id: 'staff', label: 'Staf / Pelaksana' },
-] as const;
-
 export const DEFAULT_HOLIDAYS: HolidayItem[] = [
   { date: '2026-01-01', name: 'Tahun Baru Masehi 2026' },
   { date: '2026-08-17', name: 'Hari Kemerdekaan RI ke-81' },
@@ -78,13 +156,16 @@ export const DEFAULT_HOLIDAYS: HolidayItem[] = [
 ];
 
 export function resolveUnitDisplay(params: {
-  departmentId?: string;
+  departmentId?: string | null;
   subdepartmentId?: string | null;
-  positionLabel?: string;
-  role?: string;
+  positionLabel?: string | null;
+  role?: string | null;
 }): string {
   if (params.positionLabel && params.positionLabel.trim()) {
     return params.positionLabel.trim();
+  }
+  if (isNoUnitRole(params.role)) {
+    return getRoleLabel(params.role!);
   }
   if (params.subdepartmentId) {
     const sub = ALL_SUBDEPARTMENTS.find((s) => s.id === params.subdepartmentId);

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_application_1/core/data/app_store.dart';
 import 'package:flutter_application_1/core/ui/components.dart';
 import '../../attendance/presentation/widgets/change_pin_dialog.dart';
+import 'widgets/change_account_dialogs.dart';
 
 const _weekdays = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'];
 
@@ -67,12 +68,28 @@ class EmployeeProfileTab extends StatelessWidget {
             children: [
               text('Penugasan Organisasi', size: 14, weight: FontWeight.w700),
               const SizedBox(height: 12),
-              _infoRow('Peran Struktural', user?.role.label ?? 'Staf'),
+              _infoRow(
+                'Jabatan',
+                (user?.positionLabel != null &&
+                        user!.positionLabel!.trim().isNotEmpty)
+                    ? user.positionLabel!.trim()
+                    : (user?.role.label ?? 'Staf Pelaksana'),
+              ),
+              if (user?.role.requiresDepartment == true &&
+                  user?.department != null) ...[
+                const Divider(height: 20),
+                _infoRow('Bagian', user!.department!.name),
+              ],
+              if (user?.role.requiresSubdepartment == true &&
+                  user?.subdepartmentName != null) ...[
+                const Divider(height: 20),
+                _infoRow('Subbagian', user!.subdepartmentName!),
+              ],
               const Divider(height: 20),
-              _infoRow('Bagian', user?.department.name ?? 'Sekretariat KPU Provinsi Sulut'),
-              const Divider(height: 20),
-              _infoRow('Jam Kerja WITA',
-                  '${hhmm(wh.startHour, wh.startMinute)}–${hhmm(wh.endHourMonThu, wh.endMinuteMonThu)} (Sen–Kam) • ${hhmm(wh.startHour, wh.startMinute)}–${hhmm(wh.endHourFri, wh.endMinuteFri)} (Jum)'),
+              _infoRow(
+                'Jam Kerja WITA',
+                '${hhmm(wh.startHour, wh.startMinute)}–${hhmm(wh.endHourMonThu, wh.endMinuteMonThu)} (Sen–Kam) • ${hhmm(wh.startHour, wh.startMinute)}–${hhmm(wh.endHourFri, wh.endMinuteFri)} (Jum)',
+              ),
             ],
           ),
         ),
@@ -86,7 +103,9 @@ class EmployeeProfileTab extends StatelessWidget {
               text('Jadwal WFH Subbagian Anda', size: 14, weight: FontWeight.w700),
               const SizedBox(height: 4),
               text(
-                'Diatur terpusat oleh Administrator Sekretariat KPU Sulut.',
+                user?.role.requiresSubdepartment == false
+                    ? 'Jabatan ini menggunakan jadwal kerja WFO standar instansi.'
+                    : 'Diatur terpusat oleh Administrator Sekretariat KPU Sulut.',
                 size: 12,
                 color: muted,
               ),
@@ -135,6 +154,54 @@ class EmployeeProfileTab extends StatelessWidget {
             children: [
               text('Keamanan & Akun', size: 14, weight: FontWeight.w700),
               const SizedBox(height: 10),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: surfaceMuted,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.badge_outlined, color: navy, size: 20),
+                ),
+                title: text('Ganti NIP', size: 14, weight: FontWeight.w600),
+                subtitle: text(
+                  'Perbarui 18 digit NIP yang terdaftar pada akun',
+                  size: 12,
+                  color: muted,
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded, color: muted),
+                onTap: () => showDialog(
+                  context: context,
+                  builder: (_) => ChangeNipDialog(store: store),
+                ),
+              ),
+              const Divider(height: 8),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: surfaceMuted,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.lock_reset_rounded, color: navy, size: 20),
+                ),
+                title: text('Ganti Kata Sandi', size: 14, weight: FontWeight.w600),
+                subtitle: text(
+                  'Ubah kata sandi masuk akun pegawai Anda',
+                  size: 12,
+                  color: muted,
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded, color: muted),
+                onTap: () => showDialog(
+                  context: context,
+                  builder: (_) => const ChangeUserPasswordDialog(),
+                ),
+              ),
+              const Divider(height: 8),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: Container(

@@ -192,7 +192,8 @@ export function createAttendanceService({ db, clock = () => new Date(), fieldVal
       const unitDisplay = resolveUnitDisplayName(
         profile.departmentId,
         profile.subdepartmentId,
-        profile.positionLabel
+        profile.positionLabel,
+        profile.role
       );
 
       let responsePayload;
