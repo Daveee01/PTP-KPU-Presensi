@@ -8,6 +8,8 @@ class LoginPanel extends StatefulWidget {
   final String? error;
   final String? notice;
   final Future<void> Function(String nip, String password) onSubmit;
+  final VoidCallback? onOpenSignUp;
+  final VoidCallback? onOpenVerificationStatus;
 
   const LoginPanel({
     super.key,
@@ -15,6 +17,8 @@ class LoginPanel extends StatefulWidget {
     this.error,
     this.notice,
     required this.onSubmit,
+    this.onOpenSignUp,
+    this.onOpenVerificationStatus,
   });
 
   @override
@@ -107,13 +111,10 @@ class _LoginPanelState extends State<LoginPanel> {
         fit: StackFit.expand,
         children: [
           Positioned.fill(
-            child: Opacity(
-              opacity: 0.28,
-              child: Image.asset(
-                'assets/images/kantor_kpu_sulut.jpg',
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
-              ),
+            child: Image.asset(
+              'assets/images/kantor_kpu_sulut.jpg',
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
             ),
           ),
           Positioned.fill(
@@ -123,9 +124,9 @@ class _LoginPanelState extends State<LoginPanel> {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    navyDark.withValues(alpha: 0.90),
-                    navy.withValues(alpha: 0.94),
-                    navyDark.withValues(alpha: 0.98),
+                    navyDark.withValues(alpha: 0.56),
+                    navy.withValues(alpha: 0.68),
+                    navyDark.withValues(alpha: 0.82),
                   ],
                 ),
               ),
@@ -192,7 +193,7 @@ class _LoginPanelState extends State<LoginPanel> {
                       Container(
                         padding: const EdgeInsets.all(24),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF0E1B36),
+                          color: const Color(0xFF0E1B36).withValues(alpha: 0.92),
                           borderRadius: BorderRadius.circular(18),
                           border: Border.all(color: const Color(0xFF283A5E)),
                         ),
@@ -227,14 +228,19 @@ class _LoginPanelState extends State<LoginPanel> {
                                   builder: (_, val, _) => Row(
                                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
-                                      const Text(
-                                        'Nomor Induk Pegawai (NIP)',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w600,
+                                      const Expanded(
+                                        child: Text(
+                                          'Nomor Induk Pegawai (NIP)',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                         ),
                                       ),
+                                      const SizedBox(width: 8),
                                       Text(
                                         '${val.text.length}/18',
                                         style: const TextStyle(
@@ -264,7 +270,7 @@ class _LoginPanelState extends State<LoginPanel> {
                                     fontFeatures: [FontFeature.tabularFigures()],
                                   ),
                                   decoration: _darkInput(
-                                    hint: 'Contoh: 198503152010011002',
+                                    hint: 'Masukkan NIP',
                                     prefixIcon: Icons.badge_outlined,
                                   ),
                                   validator: (value) =>
@@ -278,12 +284,16 @@ class _LoginPanelState extends State<LoginPanel> {
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    const Text(
-                                      'Kata Sandi',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
+                                    const Expanded(
+                                      child: Text(
+                                        'Kata Sandi',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
                                     ),
                                     TextButton(
@@ -421,6 +431,55 @@ class _LoginPanelState extends State<LoginPanel> {
 
                                 const SizedBox(height: 18),
                                 const Divider(color: Color(0xFF283A5E)),
+                                if (widget.onOpenVerificationStatus != null) ...[
+                                  const SizedBox(height: 12),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: const Color(0xFFFDE68A),
+                                        backgroundColor: const Color(0xFF78350F).withValues(alpha: 0.35),
+                                        side: const BorderSide(
+                                          color: Color(0xFFF59E0B),
+                                        ),
+                                      ),
+                                      onPressed: widget.busy
+                                          ? null
+                                          : widget.onOpenVerificationStatus,
+                                      icon: const Icon(
+                                        Icons.hourglass_top_rounded,
+                                        size: 18,
+                                      ),
+                                      label: const Text(
+                                        'Menunggu Verifikasi Admin',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                                if (widget.onOpenSignUp != null) ...[
+                                  const SizedBox(height: 12),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: Colors.white,
+                                        side: const BorderSide(
+                                          color: Color(0xFF475569),
+                                        ),
+                                      ),
+                                      onPressed: widget.busy
+                                          ? null
+                                          : widget.onOpenSignUp,
+                                      icon: const Icon(
+                                        Icons.person_add_alt_1_rounded,
+                                        size: 18,
+                                      ),
+                                      label: const Text(
+                                        'Daftar Akun Pegawai Baru',
+                                      ),
+                                    ),
+                                  ),
+                                ],
                                 const SizedBox(height: 12),
                                 const Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -433,7 +492,7 @@ class _LoginPanelState extends State<LoginPanel> {
                                     SizedBox(width: 8),
                                     Expanded(
                                       child: Text(
-                                        'Akun pegawai didaftarkan secara terpusat oleh Administrator Sekretariat KPU Sulut.',
+                                        'Pendaftaran akun baru akan diverifikasi oleh Administrator Sekretariat KPU Sulut sebelum aktif.',
                                         style: TextStyle(
                                           color: Color(0xFFCBD5E1),
                                           fontSize: 11.5,

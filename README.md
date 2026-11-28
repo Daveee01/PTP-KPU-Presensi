@@ -23,6 +23,11 @@ npm install
 npm run dev # Buka http://localhost:3000 di browser
 ```
 
+### Kredensial Akun Admin Awal
+- **NIP:** `198001012005011001`
+- **Nama:** `Admin Presensi`
+- **Password Awal:** `KPUpresensi123` *(wajib diganti saat login pertama kali)*
+
 ---
 
 ## 3. Evaluasi & Kekurangan Sistem yang Perlu Diperbaiki

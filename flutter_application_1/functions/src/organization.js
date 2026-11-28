@@ -25,7 +25,57 @@ export const departments = [
   },
 ];
 
-export const roles = ['kepala_bagian', 'kepala_sub_bagian', 'staff'];
+export const noUnitRoles = [
+  'ketua_kpu',
+  'sekretaris',
+  'kepala_divisi',
+  'jabatan_fungsional',
+  'jagat_saksana',
+  'pramubakti',
+];
+
+export const roles = [
+  'ketua_kpu',
+  'sekretaris',
+  'kepala_divisi',
+  'kepala_bagian',
+  'kepala_sub_bagian',
+  'jabatan_fungsional',
+  'staff',
+  'jagat_saksana',
+  'pramubakti',
+];
+
+export const roleLabels = {
+  ketua_kpu: 'Ketua KPU',
+  sekretaris: 'Sekretaris',
+  kepala_divisi: 'Kepala Divisi',
+  kepala_bagian: 'Kepala Bagian',
+  kepala_sub_bagian: 'Kepala Subbagian',
+  jabatan_fungsional: 'Jabatan Fungsional',
+  staff: 'Staf Pelaksana',
+  jagat_saksana: 'Jagat Saksana',
+  pramubakti: 'Pramubakti',
+};
+
+export function isPositionWithoutUnit(positionLabel, role) {
+  if (typeof role === 'string' && noUnitRoles.includes(role)) {
+    return true;
+  }
+  const label = typeof positionLabel === 'string' ? positionLabel.trim().toLowerCase() : '';
+  if (!label) return false;
+  return (
+    label.includes('pramubakti') ||
+    label.includes('jagat saksana') ||
+    label.includes('jabatan fungsional') ||
+    label.includes('fungsional') ||
+    label.includes('kepala divisi') ||
+    label.includes('ketua divisi') ||
+    label.includes('kadiv') ||
+    label.includes('sekretaris') ||
+    label.includes('ketua kpu')
+  );
+}
 
 export const validWfhDays = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'];
 
@@ -67,7 +117,7 @@ export function resolveSubdepartmentSlug(subdepartmentId) {
   return raw;
 }
 
-export function resolveUnitDisplayName(departmentId, subdepartmentId, positionLabel) {
+export function resolveUnitDisplayName(departmentId, subdepartmentId, positionLabel, role) {
   if (typeof positionLabel === 'string' && positionLabel.trim().length > 0) {
     return positionLabel.trim();
   }
@@ -77,5 +127,9 @@ export function resolveUnitDisplayName(departmentId, subdepartmentId, positionLa
     const sub = dept.subdepartments.find((s) => s.id === slug);
     if (sub) return sub.name;
   }
-  return dept?.name ?? 'Sekretariat KPU Sulut';
+  if (dept) return dept.name;
+  if (typeof role === 'string' && roleLabels[role]) {
+    return roleLabels[role];
+  }
+  return 'Sekretariat KPU Sulut';
 }

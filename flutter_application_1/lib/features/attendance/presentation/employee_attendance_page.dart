@@ -372,25 +372,29 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
                   ],
                 ),
                 const SizedBox(height: 14),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    text(
-                      clockWithSeconds(_now),
-                      size: 36,
-                      weight: FontWeight.w800,
-                      color: Colors.white,
-                      tabular: true,
-                    ),
-                    const SizedBox(width: 8),
-                    text(
-                      'WITA',
-                      size: 13,
-                      weight: FontWeight.w700,
-                      color: const Color(0xFF93C5FD),
-                    ),
-                  ],
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      text(
+                        clockWithSeconds(_now),
+                        size: 36,
+                        weight: FontWeight.w800,
+                        color: Colors.white,
+                        tabular: true,
+                      ),
+                      const SizedBox(width: 8),
+                      text(
+                        'WITA',
+                        size: 13,
+                        weight: FontWeight.w700,
+                        color: const Color(0xFF93C5FD),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 6),
                 text(

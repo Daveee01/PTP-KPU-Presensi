@@ -289,3 +289,121 @@ test('user_service rejects missing sessionVersion and allows admin deactivation'
   assert.equal(usersAuth.get('nip_199001012020011001').disabled, true);
   assert.equal(db._store.get('users/nip_199001012020011001').active, false);
 });
+
+test('no-unit roles skip department/subdepartment; register, approve, admin password edit, and changeOwnNip work', async () => {
+  for (const role of ['pramubakti', 'jagat_saksana', 'jabatan_fungsional', 'kepala_divisi', 'sekretaris', 'ketua_kpu']) {
+    const res = validateAssignment({
+      nip: '199001012020011099',
+      name: 'Pegawai Khusus',
+      role,
+      departmentId: null,
+      subdepartmentId: null,
+    });
+    assert.equal(res.departmentId, null);
+    assert.equal(res.subdepartmentId, null);
+  }
+
+  const usersAuth = new Map();
+  const fakeAuth = {
+    async createUser(u) {
+      if (usersAuth.has(u.uid)) throw Object.assign(new Error('exists'), { code: 'auth/uid-already-exists' });
+      usersAuth.set(u.uid, { ...u, customClaims: {} });
+      return usersAuth.get(u.uid);
+    },
+    async updateUser(uid, patch) {
+      usersAuth.set(uid, { ...usersAuth.get(uid), ...patch });
+    },
+    async getUser(uid) {
+      return usersAuth.get(uid);
+    },
+    async getUserByEmail(email) {
+      for (const u of usersAuth.values()) {
+        if (u.email === email) return u;
+      }
+      throw Object.assign(new Error('not found'), { code: 'auth/user-not-found' });
+    },
+    async setCustomUserClaims(uid, claims) {
+      usersAuth.set(uid, { ...usersAuth.get(uid), customClaims: claims });
+    },
+    async revokeRefreshTokens() {},
+    async deleteUser(uid) {
+      usersAuth.delete(uid);
+    },
+  };
+  const db = createFakeDb({
+    'users/admin-1': { isAdmin: true, active: true, mustChangePassword: false, sessionVersion: 'adm-1' },
+  });
+  const svc = createUserService({ auth: fakeAuth, db, initialPassword: () => 'InitialPass123', fieldValue: fakeFieldValue });
+
+  // Self-registration for Pramubakti (no department/subdepartment)
+  const reg = await svc.registerEmployee({
+    data: {
+      nip: '199501012022011005',
+      name: 'Rudi Pramubakti',
+      password: 'Password123',
+      role: 'pramubakti',
+      departmentId: null,
+      subdepartmentId: null,
+    },
+  });
+  assert.equal(reg.uid, 'nip_199501012022011005');
+  assert.equal(reg.approvalStatus, 'pending');
+  assert.equal(db._store.get('users/nip_199501012022011005').active, false);
+
+  // Admin approves pending user
+  const approved = await svc.approvePendingUser({
+    auth: { uid: 'admin-1', token: { sessionVersion: 'adm-1' } },
+    data: { uid: reg.uid },
+  });
+  assert.equal(approved.active, true);
+  assert.equal(approved.approvalStatus, 'approved');
+  assert.equal(db._store.get('users/nip_199501012022011005').active, true);
+
+  // Admin edits user profile and changes password
+  const edited = await svc.updateManagedUser({
+    auth: { uid: 'admin-1', token: { sessionVersion: 'adm-1' } },
+    data: {
+      uid: reg.uid,
+      nip: '199501012022011005',
+      name: 'Rudi Pramubakti Senior',
+      role: 'jagat_saksana',
+      departmentId: null,
+      subdepartmentId: null,
+      newPassword: 'NewAdminSetPass123',
+    },
+  });
+  assert.equal(edited.passwordUpdated, true);
+  assert.equal(usersAuth.get(reg.uid).password, 'NewAdminSetPass123');
+
+  // Employee changes own NIP using updated sessionVersion
+  const latestSv = db._store.get('users/nip_199501012022011005').sessionVersion;
+  const changedNip = await svc.changeOwnNip({
+    auth: { uid: reg.uid, token: { sessionVersion: latestSv } },
+    data: { newNip: '199501012022011099' },
+  });
+  assert.equal(changedNip.nip, '199501012022011099');
+  assert.equal(usersAuth.get(reg.uid).email, '199501012022011099@nip.hadir.invalid');
+  assert.equal(db._store.get('users/nip_199501012022011005').nip, '199501012022011099');
+
+  // Active account cannot be permanently deleted until deactivated first
+  await assert.rejects(
+    svc.deleteInactiveUser({
+      auth: { uid: 'admin-1', token: { sessionVersion: 'adm-1' } },
+      data: { uid: reg.uid },
+    }),
+    (e) => e.code === 'failed-precondition'
+  );
+
+  // Deactivate then permanently delete
+  await svc.setUserActive({
+    auth: { uid: 'admin-1', token: { sessionVersion: 'adm-1' } },
+    data: { uid: reg.uid, active: false },
+  });
+  const deleted = await svc.deleteInactiveUser({
+    auth: { uid: 'admin-1', token: { sessionVersion: 'adm-1' } },
+    data: { uid: reg.uid },
+  });
+  assert.equal(deleted.deleted, true);
+  assert.equal(db._store.has('users/nip_199501012022011005'), false);
+  assert.equal(usersAuth.has(reg.uid), false);
+});

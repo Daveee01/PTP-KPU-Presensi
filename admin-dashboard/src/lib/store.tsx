@@ -2,17 +2,25 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import {
+  ApprovalStatus,
   Attendance,
   Employee,
   HolidayItem,
+  JobRoleId,
   LeaveRequest,
   WfhSchedule,
   WorkHoursPolicy,
   WorkspaceData,
 } from '@/types';
-import { INITIAL_DATA, resolveUnitDisplay } from './constants';
+import {
+  INITIAL_DATA,
+  inferRoleFromEmployee,
+  isNoUnitPosition,
+  isNoUnitRole,
+  resolveUnitDisplay,
+} from './constants';
 import { DEFAULT_WORK_HOURS } from './attendance-policy';
-import { db, functions, isFirebaseConfigured } from './firebase';
+import { auth, db, isFirebaseConfigured } from './firebase';
 import { useAdminAuth } from './auth';
 import {
   collection,
@@ -24,7 +32,6 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
 
 export interface ActionResult {
   success: boolean;
@@ -34,14 +41,16 @@ export interface ActionResult {
 export interface CreateEmployeeInput {
   nip: string;
   name: string;
-  role: 'kepala_bagian' | 'kepala_sub_bagian' | 'staff';
-  departmentId: string;
+  role: JobRoleId;
+  departmentId: string | null;
   subdepartmentId: string | null;
   positionLabel?: string;
+  password?: string;
 }
 
 export interface UpdateEmployeeInput extends CreateEmployeeInput {
   uid: string;
+  newPassword?: string;
 }
 
 interface WorkspaceContextType {
@@ -53,6 +62,9 @@ interface WorkspaceContextType {
   addEmployee: (input: CreateEmployeeInput) => Promise<ActionResult>;
   updateEmployee: (input: UpdateEmployeeInput) => Promise<ActionResult>;
   setEmployeeActive: (uid: string, active: boolean) => Promise<ActionResult>;
+  deleteInactiveEmployee: (uid: string) => Promise<ActionResult>;
+  approvePendingEmployee: (uid: string) => Promise<ActionResult>;
+  rejectPendingEmployee: (uid: string, reason?: string) => Promise<ActionResult>;
   resetEmployeePassword: (uid: string) => Promise<ActionResult>;
   reviewLeaveRequest: (
     requestId: string,
@@ -80,20 +92,82 @@ function extractFirebaseError(error: unknown, fallback: string): string {
   return fallback;
 }
 
+async function callAdminUsersApi(payload: Record<string, unknown>): Promise<ActionResult> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    return { success: false, message: 'Sesi administrator tidak aktif. Silakan masuk kembali.' };
+  }
+  try {
+    const token = await currentUser.getIdToken();
+    const res = await fetch('/api/admin/users', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const json = (await res.json()) as { success?: boolean; message?: string };
+    if (!res.ok || !json.success) {
+      return { success: false, message: json.message || 'Permintaan gagal diproses server.' };
+    }
+    return { success: true, message: json.message };
+  } catch (e) {
+    return {
+      success: false,
+      message: extractFirebaseError(e, 'Gagal menghubungi server administrasi.'),
+    };
+  }
+}
+
+function tsToIso(val: unknown): string | null {
+  if (!val) return null;
+  if (typeof val === 'string') return val;
+  if (typeof (val as { toDate?: () => Date }).toDate === 'function') {
+    return (val as { toDate: () => Date }).toDate().toISOString();
+  }
+  return null;
+}
+
 function mapUserDoc(id: string, d: Record<string, unknown>): Employee {
-  const roleRaw = String(d.role || 'staff');
-  const role: Employee['role'] =
-    roleRaw === 'kepala_bagian' || roleRaw === 'kepala_sub_bagian' ? roleRaw : 'staff';
+  const positionLabel = typeof d.positionLabel === 'string' ? d.positionLabel : undefined;
+  const subdepartmentId =
+    d.subdepartmentId != null && String(d.subdepartmentId).trim() !== ''
+      ? String(d.subdepartmentId)
+      : null;
+  const role = inferRoleFromEmployee({
+    role: typeof d.role === 'string' ? d.role : undefined,
+    positionLabel,
+    subdepartmentId,
+  });
+  const noUnit = isNoUnitPosition(positionLabel, role);
+  const rawDept =
+    typeof d.departmentId === 'string' && d.departmentId.trim() !== ''
+      ? d.departmentId.trim()
+      : null;
   const legacyPin = typeof d.pin === 'string' && d.pin.length === 6;
+  const rawApproval = typeof d.approvalStatus === 'string' ? d.approvalStatus : '';
+  const approvalStatus: ApprovalStatus =
+    rawApproval === 'pending' || rawApproval === 'rejected' || rawApproval === 'approved'
+      ? rawApproval
+      : d.active === false
+      ? 'approved'
+      : 'approved';
+
   return {
     id,
     nip: String(d.nip || ''),
     name: String(d.name || d.nip || 'Pegawai'),
     role,
-    departmentId: String(d.departmentId || 'keuangan_umum_logistik'),
-    subdepartmentId: d.subdepartmentId != null ? String(d.subdepartmentId) : null,
-    positionLabel: typeof d.positionLabel === 'string' ? d.positionLabel : undefined,
+    departmentId: noUnit ? null : rawDept,
+    subdepartmentId: noUnit || role === 'kepala_bagian' ? null : subdepartmentId,
+    positionLabel,
     active: d.active !== false,
+    approvalStatus,
+    rejectionReason: typeof d.rejectionReason === 'string' ? d.rejectionReason : null,
+    isOnline: d.isOnline === true,
+    lastSeenAt: tsToIso(d.lastSeenAt),
+    createdAt: tsToIso(d.createdAt),
     isAdmin: d.isAdmin === true,
     mustChangePassword: d.mustChangePassword === true,
     hasPin: d.hasPin === true || legacyPin,
@@ -101,14 +175,6 @@ function mapUserDoc(id: string, d: Record<string, unknown>): Employee {
 }
 
 function mapPresensiDoc(id: string, d: Record<string, unknown>): Attendance {
-  const tsToIso = (val: unknown): string | null => {
-    if (!val) return null;
-    if (typeof val === 'string') return val;
-    if (typeof (val as { toDate?: () => Date }).toDate === 'function') {
-      return (val as { toDate: () => Date }).toDate().toISOString();
-    }
-    return null;
-  };
   const entered =
     (typeof d.masukIso === 'string' && d.masukIso) ||
     (typeof d.masuk === 'string' && d.masuk) ||
@@ -129,7 +195,7 @@ function mapPresensiDoc(id: string, d: Record<string, unknown>): Attendance {
     nip: typeof d.nip === 'string' ? d.nip : undefined,
     name: String(d.nama || d.name || 'Pegawai'),
     division: String(d.unit || d.division || 'Sekretariat KPU Sulut'),
-    departmentId: typeof d.departmentId === 'string' ? d.departmentId : undefined,
+    departmentId: typeof d.departmentId === 'string' ? d.departmentId : null,
     subdepartmentId: d.subdepartmentId != null ? String(d.subdepartmentId) : null,
     mode: d.mode === 'WFH' ? 'WFH' : 'WFO',
     dateKey: typeof d.dateKey === 'string' ? d.dateKey : undefined,
@@ -155,14 +221,6 @@ function mapRequestDoc(id: string, d: Record<string, unknown>): LeaveRequest {
   const statusRaw = String(d.status || 'Menunggu');
   const status: LeaveRequest['status'] =
     statusRaw === 'Disetujui' || statusRaw === 'Ditolak' ? statusRaw : 'Menunggu';
-  const tsToIso = (val: unknown): string | null => {
-    if (!val) return null;
-    if (typeof val === 'string') return val;
-    if (typeof (val as { toDate?: () => Date }).toDate === 'function') {
-      return (val as { toDate: () => Date }).toDate().toISOString();
-    }
-    return null;
-  };
   return {
     id,
     uid: typeof d.uid === 'string' ? d.uid : undefined,
@@ -328,94 +386,84 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     if (!/^\d{18}$/.test(input.nip)) {
       return { success: false, message: 'NIP harus terdiri dari tepat 18 digit angka.' };
     }
-    try {
-      const callable = httpsCallable<CreateEmployeeInput, { uid: string }>(
-        functions,
-        'createManagedUser'
-      );
-      await callable({
-        nip: input.nip.trim(),
-        name: input.name.trim(),
-        role: input.role,
-        departmentId: input.departmentId,
-        subdepartmentId: input.role === 'kepala_bagian' ? null : input.subdepartmentId,
-        positionLabel:
-          input.positionLabel?.trim() ||
-          resolveUnitDisplay({
-            departmentId: input.departmentId,
-            subdepartmentId: input.subdepartmentId,
-            role: input.role,
-          }),
-      });
-      return {
-        success: true,
-        message: 'Akun pegawai dibuat. Pegawai wajib mengganti password awal saat pertama masuk.',
-      };
-    } catch (e) {
-      return { success: false, message: extractFirebaseError(e, 'Gagal menambahkan akun pegawai.') };
-    }
+    const noUnit = isNoUnitRole(input.role) || isNoUnitPosition(input.positionLabel, input.role);
+    const normalizedDept = noUnit ? null : input.departmentId;
+    const normalizedSub = noUnit || input.role === 'kepala_bagian' ? null : input.subdepartmentId;
+
+    return callAdminUsersApi({
+      action: 'create',
+      nip: input.nip.trim(),
+      name: input.name.trim(),
+      role: input.role,
+      departmentId: normalizedDept,
+      subdepartmentId: normalizedSub,
+      positionLabel:
+        input.positionLabel?.trim() ||
+        resolveUnitDisplay({
+          departmentId: normalizedDept,
+          subdepartmentId: normalizedSub,
+          role: input.role,
+        }),
+      ...(input.password ? { password: input.password } : {}),
+    });
   }, []);
 
-  const updateEmployee = useCallback(async (input: UpdateEmployeeInput): Promise<ActionResult> => {
-    if (!/^\d{18}$/.test(input.nip)) {
-      return { success: false, message: 'NIP harus terdiri dari tepat 18 digit angka.' };
-    }
-    try {
-      const callable = httpsCallable<UpdateEmployeeInput, { uid: string }>(
-        functions,
-        'updateManagedUser'
-      );
-      await callable({
+  const updateEmployee = useCallback(
+    async (input: UpdateEmployeeInput): Promise<ActionResult> => {
+      if (!/^\d{18}$/.test(input.nip)) {
+        return { success: false, message: 'NIP harus terdiri dari tepat 18 digit angka.' };
+      }
+      const noUnit = isNoUnitRole(input.role) || isNoUnitPosition(input.positionLabel, input.role);
+      const normalizedDept = noUnit ? null : input.departmentId;
+      const normalizedSub = noUnit || input.role === 'kepala_bagian' ? null : input.subdepartmentId;
+      const cleanPos =
+        input.positionLabel?.trim() ||
+        resolveUnitDisplay({
+          departmentId: normalizedDept,
+          subdepartmentId: normalizedSub,
+          role: input.role,
+        });
+      const hasNewPassword = Boolean(input.newPassword && input.newPassword.length > 0);
+
+      return callAdminUsersApi({
+        action: 'update',
         uid: input.uid,
         nip: input.nip.trim(),
         name: input.name.trim(),
         role: input.role,
-        departmentId: input.departmentId,
-        subdepartmentId: input.role === 'kepala_bagian' ? null : input.subdepartmentId,
-        positionLabel: input.positionLabel?.trim() || undefined,
+        departmentId: normalizedDept,
+        subdepartmentId: normalizedSub,
+        positionLabel: cleanPos,
+        ...(hasNewPassword ? { newPassword: input.newPassword } : {}),
       });
-      return { success: true };
-    } catch (e) {
-      return { success: false, message: extractFirebaseError(e, 'Gagal memperbarui data pegawai.') };
-    }
-  }, []);
-
-  const setEmployeeActive = useCallback(
-    async (uid: string, active: boolean): Promise<ActionResult> => {
-      try {
-        const callable = httpsCallable<{ uid: string; active: boolean }, { uid: string; active: boolean }>(
-          functions,
-          'setUserActive'
-        );
-        await callable({ uid, active });
-        return { success: true };
-      } catch (e) {
-        return {
-          success: false,
-          message: extractFirebaseError(e, 'Gagal mengubah status aktif pegawai.'),
-        };
-      }
     },
     []
   );
 
+  const approvePendingEmployee = useCallback(async (uid: string): Promise<ActionResult> => {
+    return callAdminUsersApi({ action: 'approve', uid });
+  }, []);
+
+  const rejectPendingEmployee = useCallback(
+    async (uid: string, reason?: string): Promise<ActionResult> => {
+      return callAdminUsersApi({ action: 'reject', uid, reason: reason?.trim() || undefined });
+    },
+    []
+  );
+
+  const setEmployeeActive = useCallback(
+    async (uid: string, active: boolean): Promise<ActionResult> => {
+      return callAdminUsersApi({ action: 'setActive', uid, active });
+    },
+    []
+  );
+
+  const deleteInactiveEmployee = useCallback(async (uid: string): Promise<ActionResult> => {
+    return callAdminUsersApi({ action: 'deleteInactive', uid });
+  }, []);
+
   const resetEmployeePassword = useCallback(async (uid: string): Promise<ActionResult> => {
-    try {
-      const callable = httpsCallable<{ uid: string }, { uid: string; reset: boolean }>(
-        functions,
-        'resetUserPassword'
-      );
-      await callable({ uid });
-      return {
-        success: true,
-        message: 'Kata sandi dikembalikan ke kata sandi awal dan pegawai wajib menggantinya saat masuk.',
-      };
-    } catch (e) {
-      return {
-        success: false,
-        message: extractFirebaseError(e, 'Gagal mereset kata sandi pegawai.'),
-      };
-    }
+    return callAdminUsersApi({ action: 'resetPassword', uid });
   }, []);
 
   const reviewLeaveRequest = useCallback(
@@ -490,6 +538,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         addEmployee,
         updateEmployee,
         setEmployeeActive,
+        deleteInactiveEmployee,
+        approvePendingEmployee,
+        rejectPendingEmployee,
         resetEmployeePassword,
         reviewLeaveRequest,
         updateSettings,

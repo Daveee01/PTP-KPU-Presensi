@@ -72,6 +72,9 @@ void main() {
       await tester.pump();
       expect(find.text('Penugasan Organisasi'), findsOneWidget);
       expect(find.text('Jadwal WFH Subbagian Anda'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Ganti PIN Presensi'), 200);
+      expect(find.text('Ganti NIP'), findsOneWidget);
+      expect(find.text('Ganti Kata Sandi'), findsOneWidget);
       expect(find.text('Ganti PIN Presensi'), findsOneWidget);
       expect(tester.takeException(), isNull);
 

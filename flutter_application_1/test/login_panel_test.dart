@@ -78,4 +78,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Lupa Kata Sandi?'), findsNothing);
   });
+
+  testWidgets('Pending verification button appears on LoginPanel and triggers callback', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    bool reopened = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: LoginPanel(
+          busy: false,
+          onSubmit: (_, _) async {},
+          onOpenVerificationStatus: () => reopened = true,
+        ),
+      ),
+    );
+
+    await tester.ensureVisible(find.text('Menunggu Verifikasi Admin'));
+    await tester.tap(find.text('Menunggu Verifikasi Admin'));
+    await tester.pump();
+    expect(reopened, isTrue);
+    expect(tester.takeException(), isNull);
+  });
 }

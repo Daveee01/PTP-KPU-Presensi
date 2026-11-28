@@ -25,9 +25,15 @@ const secretOptions = { region: 'asia-southeast2', secrets: [initialPassword], m
 const standardOptions = { region: 'asia-southeast2', maxInstances: 5 };
 
 export const createManagedUser = onCall(secretOptions, (request) => userService.createManagedUser(request));
+export const registerEmployee = onCall(standardOptions, (request) => userService.registerEmployee(request));
+export const approvePendingUser = onCall(standardOptions, (request) => userService.approvePendingUser(request));
+export const rejectPendingUser = onCall(standardOptions, (request) => userService.rejectPendingUser(request));
 export const updateManagedUser = onCall(standardOptions, (request) => userService.updateManagedUser(request));
 export const setUserActive = onCall(standardOptions, (request) => userService.setUserActive(request));
+export const deleteInactiveUser = onCall(standardOptions, (request) => userService.deleteInactiveUser(request));
 export const resetUserPassword = onCall(secretOptions, (request) => userService.resetUserPassword(request));
+export const changeOwnNip = onCall(standardOptions, (request) => userService.changeOwnNip(request));
+export const changeOwnPassword = onCall(standardOptions, (request) => userService.changeOwnPassword(request));
 export const completeInitialPasswordChange = onCall(secretOptions, (request) =>
   userService.completeInitialPasswordChange(request)
 );

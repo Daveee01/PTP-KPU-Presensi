@@ -188,7 +188,7 @@ export default function PengaturanPage() {
   return (
     <>
       <Topbar title="Pengaturan Kantor & Kebijakan" />
-      <main className="p-4 sm:p-6 xl:p-8 space-y-6 w-full max-w-[1200px]">
+      <main className="mx-auto p-4 sm:p-6 xl:p-8 space-y-6 w-full max-w-[1200px]">
         {savedSuccess && (
           <div
             role="status"

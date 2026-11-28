@@ -1,10 +1,70 @@
 enum JobRole {
-  kepalaBagian('kepala_bagian', 'Kepala Bagian'),
-  kepalaSubBagian('kepala_sub_bagian', 'Kepala Sub Bagian'),
-  staff('staff', 'Staf');
+  ketuaKpu(
+    'ketua_kpu',
+    'Ketua KPU',
+    requiresDepartment: false,
+    requiresSubdepartment: false,
+  ),
+  sekretaris(
+    'sekretaris',
+    'Sekretaris',
+    requiresDepartment: false,
+    requiresSubdepartment: false,
+  ),
+  kepalaDivisi(
+    'kepala_divisi',
+    'Kepala Divisi',
+    requiresDepartment: false,
+    requiresSubdepartment: false,
+  ),
+  kepalaBagian(
+    'kepala_bagian',
+    'Kepala Bagian',
+    requiresDepartment: true,
+    requiresSubdepartment: false,
+  ),
+  kepalaSubBagian(
+    'kepala_sub_bagian',
+    'Kepala Subbagian',
+    requiresDepartment: true,
+    requiresSubdepartment: true,
+  ),
+  jabatanFungsional(
+    'jabatan_fungsional',
+    'Jabatan Fungsional',
+    requiresDepartment: false,
+    requiresSubdepartment: false,
+  ),
+  staff(
+    'staff',
+    'Staf Pelaksana',
+    requiresDepartment: true,
+    requiresSubdepartment: true,
+  ),
+  jagatSaksana(
+    'jagat_saksana',
+    'Jagat Saksana',
+    requiresDepartment: false,
+    requiresSubdepartment: false,
+  ),
+  pramubakti(
+    'pramubakti',
+    'Pramubakti',
+    requiresDepartment: false,
+    requiresSubdepartment: false,
+  );
 
   final String id, label;
-  const JobRole(this.id, this.label);
+  final bool requiresDepartment;
+  final bool requiresSubdepartment;
+
+  const JobRole(
+    this.id,
+    this.label, {
+    required this.requiresDepartment,
+    required this.requiresSubdepartment,
+  });
+
   static JobRole parse(String id) =>
       values.firstWhere((role) => role.id == id, orElse: () => JobRole.staff);
 }
@@ -41,34 +101,25 @@ const departments = [
     ],
   ),
 ];
+
+const List<String> kpuDivisions = [
+  'Divisi Teknis Penyelenggaraan Pemilu',
+  'Divisi Perencanaan, Data dan Informasi',
+  'Divisi Keuangan, Umum, Rumah Tangga dan Logistik',
+  'Divisi Hukum dan Pengawasan',
+  'Divisi Sosialisasi, Pendidikan Pemilih, Partisipasi Masyarakat dan SDM',
+];
+
 const List<String> allUnitsAndPositions = [
-  // 1. Jabatan Fungsional, Struktural & Pimpinan
-  'Ketua KPU Provinsi Sulut',
-  'Sekretaris KPU Provinsi Sulut',
-  'Ketua Divisi Teknis Penyelenggaraan Pemilu',
-  'Ketua Divisi Perencanaan Data & Informasi',
-  'Ketua Divisi Keuangan, Umum, Rumah Tangga & Logistik',
-  'Ketua Divisi Hukum & Pengawasan',
-  'Ketua Divisi Sosialisasi Pendidikan Pemilih, Partisipasi Masyarakat & Sumber Daya Manusia',
-  'Kepala Bagian Keuangan, Umum dan Logistik',
-  'Kepala Bagian Teknis Penyelenggaraan Pemilu dan Hukum',
-  'Kepala Bagian Perencanaan, Data dan Informasi, Partisipasi, Hubungan Masyarakat, dan Sumber Daya Manusia',
-  'Kepala Subbagian Keuangan',
-  'Kepala Subbagian Umum dan Logistik',
-  'Kepala Subbagian Teknis Penyelenggaraan Pemilu',
-  'Kepala Subbagian Hukum',
-  'Kepala Subbagian Perencanaan Data dan Informasi',
-  'Kepala Subbagian Partisipasi, Hubungan Masyarakat dan Sumber Daya Manusia',
+  'Ketua KPU',
+  'Sekretaris',
+  'Kepala Divisi',
+  'Kepala Bagian',
+  'Kepala Subbagian',
   'Jabatan Fungsional',
+  'Staf Pelaksana',
   'Jagat Saksana',
   'Pramubakti',
-  // 2. Unit Subbagian
-  'Keuangan',
-  'Umum dan Logistik',
-  'Teknis Penyelenggaraan Pemilu',
-  'Hukum',
-  'Perencanaan Data dan Informasi',
-  'Partisipasi, Humas & SDM',
 ];
 
 String nipEmail(String nip) => '${nip.trim()}@nip.hadir.invalid';

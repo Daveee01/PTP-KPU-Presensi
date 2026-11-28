@@ -41,12 +41,14 @@ class _ChangePasswordPanelState extends State<ChangePasswordPanel> {
         color: met ? success : muted,
       ),
       const SizedBox(width: 6),
-      Text(
-        label,
-        style: TextStyle(
-          fontSize: 12,
-          color: met ? success : muted,
-          fontWeight: met ? FontWeight.w600 : FontWeight.w400,
+      Expanded(
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            color: met ? success : muted,
+            fontWeight: met ? FontWeight.w600 : FontWeight.w400,
+          ),
         ),
       ),
     ],

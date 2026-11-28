@@ -240,16 +240,23 @@ export const JABATAN_STANDAR_KPU: JabatanTukinInfo[] = [
 
 export function resolveJabatanInfo(positionOrUnit: string, role?: string): JabatanTukinInfo {
   const u = (positionOrUnit || '').toLowerCase();
-  if (u.includes('ketua kpu')) return JABATAN_STANDAR_KPU[0];
-  if (u.includes('ketua divisi') || u.includes('kadiv')) return JABATAN_STANDAR_KPU[1];
-  if (u.includes('sekretaris')) return JABATAN_STANDAR_KPU[2];
+  if (u.includes('ketua kpu') || role === 'ketua_kpu') return JABATAN_STANDAR_KPU[0];
+  if (
+    u.includes('ketua divisi') ||
+    u.includes('kepala divisi') ||
+    u.includes('kadiv') ||
+    role === 'kepala_divisi'
+  ) {
+    return JABATAN_STANDAR_KPU[1];
+  }
+  if (u.includes('sekretaris') || role === 'sekretaris') return JABATAN_STANDAR_KPU[2];
   if (u.includes('kepala bagian') || role === 'kepala_bagian') return JABATAN_STANDAR_KPU[3];
   if (u.includes('kepala subbagian') || u.includes('kasubag') || role === 'kepala_sub_bagian') {
     return JABATAN_STANDAR_KPU[4];
   }
-  if (u.includes('fungsional')) return JABATAN_STANDAR_KPU[5];
-  if (u.includes('jagat saksana')) return JABATAN_STANDAR_KPU[7];
-  if (u.includes('pramubakti')) return JABATAN_STANDAR_KPU[8];
+  if (u.includes('fungsional') || role === 'jabatan_fungsional') return JABATAN_STANDAR_KPU[5];
+  if (u.includes('jagat saksana') || role === 'jagat_saksana') return JABATAN_STANDAR_KPU[7];
+  if (u.includes('pramubakti') || role === 'pramubakti') return JABATAN_STANDAR_KPU[8];
   return JABATAN_STANDAR_KPU[6];
 }
 

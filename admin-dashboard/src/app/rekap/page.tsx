@@ -10,8 +10,13 @@ import {
   formatWitaDateLabel,
   getWitaTodayKey,
 } from '@/lib/attendance-policy';
-import { ALL_SUBDEPARTMENTS, resolveUnitDisplay } from '@/lib/constants';
-import { Attendance } from '@/types';
+import {
+  ALL_SUBDEPARTMENTS,
+  ROLES,
+  inferRoleFromEmployee,
+  resolveUnitDisplay,
+} from '@/lib/constants';
+import { Attendance, Employee } from '@/types';
 import {
   Search,
   Download,
@@ -59,6 +64,7 @@ export default function RekapPage() {
   const { showToast } = useFeedback();
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedJabatan, setSelectedJabatan] = useState('Semua');
   const [selectedSubbagian, setSelectedSubbagian] = useState('Semua');
   const [selectedStatus, setSelectedStatus] = useState<string>('Semua');
   const [selectedMode, setSelectedMode] = useState('Semua');
@@ -70,7 +76,16 @@ export default function RekapPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [searchQuery, selectedSubbagian, selectedStatus, selectedMode, datePreset, startDate, endDate]);
+  }, [
+    searchQuery,
+    selectedJabatan,
+    selectedSubbagian,
+    selectedStatus,
+    selectedMode,
+    datePreset,
+    startDate,
+    endDate,
+  ]);
 
   useEffect(() => {
     if (!selectedDetail) return;
@@ -93,14 +108,37 @@ export default function RekapPage() {
     const sevenDaysStr = getWitaTodayKey(new Date(now.getTime() - 6 * 86400000));
     const thirtyDaysStr = getWitaTodayKey(new Date(now.getTime() - 29 * 86400000));
 
+    const employeeByUid = new Map<string, Employee>();
+    const employeeByNip = new Map<string, Employee>();
+    data.employees.forEach((emp) => {
+      employeeByUid.set(emp.id, emp);
+      if (emp.nip) employeeByNip.set(emp.nip.trim(), emp);
+    });
+
     const q = searchQuery.trim().toLowerCase();
-    const matchesCommon = (name: string, nip: string, division: string, subdeptId?: string | null) => {
+    const matchesCommon = (
+      name: string,
+      nip: string,
+      division: string,
+      subdeptId?: string | null,
+      matchedEmployee?: Employee | null
+    ) => {
       if (q && !name.toLowerCase().includes(q) && !nip.toLowerCase().includes(q)) {
         return false;
       }
+      if (selectedJabatan !== 'Semua') {
+        const inferredRole = inferRoleFromEmployee({
+          role: matchedEmployee?.role,
+          positionLabel: matchedEmployee?.positionLabel,
+          subdepartmentId: matchedEmployee?.subdepartmentId ?? subdeptId,
+          division,
+        });
+        if (inferredRole !== selectedJabatan) return false;
+      }
       if (selectedSubbagian !== 'Semua') {
         const subObj = ALL_SUBDEPARTMENTS.find((s) => s.id === selectedSubbagian);
-        const matchesId = subdeptId === selectedSubbagian;
+        const matchesId =
+          subdeptId === selectedSubbagian || matchedEmployee?.subdepartmentId === selectedSubbagian;
         const matchesLabel =
           subObj && division.toLowerCase().includes(subObj.name.toLowerCase());
         if (!matchesId && !matchesLabel) return false;
@@ -123,7 +161,14 @@ export default function RekapPage() {
           if (endDate && dk > endDate) return;
         }
 
-        if (!matchesCommon(rec.name, rec.nip || '', rec.division, rec.subdepartmentId)) return;
+        const matchedEmp =
+          (rec.uid ? employeeByUid.get(rec.uid) : undefined) ||
+          (rec.nip ? employeeByNip.get(rec.nip.trim()) : undefined) ||
+          null;
+        if (matchedEmp?.isAdmin) return;
+        if (!matchesCommon(rec.name, rec.nip || '', rec.division, rec.subdepartmentId, matchedEmp)) {
+          return;
+        }
         if (selectedMode !== 'Semua' && rec.mode !== selectedMode) return;
 
         if (selectedStatus === 'Tepat Waktu' && timing.status !== 'Tepat Waktu') return;
@@ -182,7 +227,7 @@ export default function RekapPage() {
         });
 
         data.employees
-          .filter((e) => e.active !== false)
+          .filter((e) => e.active !== false && !e.isAdmin)
           .forEach((emp) => {
             if (presentUids.has(emp.id) || (emp.nip && presentNips.has(emp.nip.trim()))) return;
             const unitStr = resolveUnitDisplay({
@@ -191,7 +236,7 @@ export default function RekapPage() {
               positionLabel: emp.positionLabel,
               role: emp.role,
             });
-            if (!matchesCommon(emp.name, emp.nip, unitStr, emp.subdepartmentId)) return;
+            if (!matchesCommon(emp.name, emp.nip, unitStr, emp.subdepartmentId, emp)) return;
 
             rows.push({
               key: `abs-${emp.id}`,
@@ -219,6 +264,7 @@ export default function RekapPage() {
     data.employees,
     data.workHours,
     searchQuery,
+    selectedJabatan,
     selectedSubbagian,
     selectedStatus,
     selectedMode,
@@ -234,6 +280,7 @@ export default function RekapPage() {
 
   const resetAllFilters = () => {
     setSearchQuery('');
+    setSelectedJabatan('Semua');
     setSelectedSubbagian('Semua');
     setSelectedStatus('Semua');
     setSelectedMode('Semua');
@@ -255,7 +302,7 @@ export default function RekapPage() {
       'Nama Lengkap',
       'NIP',
       'Unit / Jabatan',
-      'Metode',
+      'Mode',
       'Tanggal (WITA)',
       'Masuk (WITA)',
       'Pulang (WITA)',
@@ -267,7 +314,7 @@ export default function RekapPage() {
       [
         String(idx + 1),
         row.name,
-        row.nip,
+        row.nip ? `="${row.nip}"` : '',
         row.division,
         row.mode,
         row.dateKey,
@@ -301,14 +348,18 @@ export default function RekapPage() {
   return (
     <>
       <Topbar title="Rekapitulasi Kehadiran" />
-      <main className="p-4 sm:p-6 xl:p-8 space-y-5 w-full max-w-[1440px]">
+      <main className="mx-auto p-4 sm:p-6 xl:p-8 space-y-5 w-full max-w-[1440px]">
         {/* Filter Panel */}
-        <section className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 space-y-4">
+        <search aria-label="Filter rekapitulasi kehadiran" className="block bg-white p-4 sm:p-5 rounded-xl border border-slate-200 space-y-4">
           <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
             <div className="relative flex-1 min-w-[220px]">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
-                type="text"
+                type="search"
+                name="q"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 placeholder="Cari nama atau NIP pegawai..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -318,7 +369,23 @@ export default function RekapPage() {
 
             <div className="flex items-center gap-2 flex-wrap">
               <select
+                aria-label="Filter jabatan"
+                name="jabatan"
+                value={selectedJabatan}
+                onChange={(e) => setSelectedJabatan(e.target.value)}
+                className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs sm:text-sm font-medium text-slate-800"
+              >
+                <option value="Semua">Semua Pegawai</option>
+                {ROLES.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+
+              <select
                 aria-label="Filter subbagian"
+                name="subbagian"
                 value={selectedSubbagian}
                 onChange={(e) => setSelectedSubbagian(e.target.value)}
                 className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs sm:text-sm font-medium text-slate-800"
@@ -413,6 +480,7 @@ export default function RekapPage() {
             </div>
 
             {(searchQuery ||
+              selectedJabatan !== 'Semua' ||
               selectedSubbagian !== 'Semua' ||
               selectedMode !== 'Semua' ||
               selectedStatus !== 'Semua' ||
@@ -427,7 +495,7 @@ export default function RekapPage() {
               </button>
             )}
           </div>
-        </section>
+        </search>
 
         {/* Data Table */}
         <section className="bg-white rounded-xl border border-slate-200 overflow-hidden">

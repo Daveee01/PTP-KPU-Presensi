@@ -8,13 +8,26 @@ export type AttendanceStatus =
   | 'Belum / Tidak Absen'
   | 'Izin / Cuti';
 
+export type JobRoleId =
+  | 'ketua_kpu'
+  | 'sekretaris'
+  | 'kepala_divisi'
+  | 'kepala_bagian'
+  | 'kepala_sub_bagian'
+  | 'jabatan_fungsional'
+  | 'staff'
+  | 'jagat_saksana'
+  | 'pramubakti';
+
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
+
 export interface Attendance {
   id?: string;
   uid?: string;
   nip?: string;
   name: string;
   division: string;
-  departmentId?: string;
+  departmentId?: string | null;
   subdepartmentId?: string | null;
   mode: 'WFO' | 'WFH';
   dateKey?: string;
@@ -64,11 +77,16 @@ export interface Employee {
   id: string;
   nip: string;
   name: string;
-  role: 'kepala_bagian' | 'kepala_sub_bagian' | 'staff';
-  departmentId: string;
+  role: JobRoleId;
+  departmentId: string | null;
   subdepartmentId?: string | null;
   positionLabel?: string;
   active: boolean;
+  approvalStatus: ApprovalStatus;
+  rejectionReason?: string | null;
+  isOnline: boolean;
+  lastSeenAt?: string | null;
+  createdAt?: string | null;
   isAdmin?: boolean;
   mustChangePassword?: boolean;
   hasPin: boolean;

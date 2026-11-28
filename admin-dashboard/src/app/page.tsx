@@ -33,7 +33,7 @@ export default function DashboardPage() {
     const todayParts = parseToWitaParts(now);
     const todayDayName = DAY_NAMES_ID[todayParts.weekday];
 
-    const activeEmployees = data.employees.filter((e) => e.active !== false);
+    const activeEmployees = data.employees.filter((e) => e.active !== false && !e.isAdmin);
     const todayEntries = data.records
       .map((rec) => ({ rec, timing: evaluateRecordTiming(rec, todayKey, data.workHours) }))
       .filter((item) => item.timing.dateKey === todayKey)
@@ -108,7 +108,7 @@ export default function DashboardPage() {
   return (
     <>
       <Topbar title="Ringkasan Kehadiran" />
-      <main className="p-4 sm:p-6 xl:p-8 space-y-6 w-full max-w-[1440px]">
+      <main className="mx-auto p-4 sm:p-6 xl:p-8 space-y-6 w-full max-w-[1440px]">
         {!isLoaded ? (
           <div className="space-y-6">
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">

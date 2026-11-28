@@ -13,10 +13,12 @@ import {
   X,
   Coins,
   LogOut,
+  KeyRound,
 } from 'lucide-react';
 import { useWorkspace } from '@/lib/store';
 import { useAdminAuth } from '@/lib/auth';
 import { useFeedback } from '@/components/FeedbackProvider';
+import AdminAccountModal from '@/components/AdminAccountModal';
 
 function getInitials(name: string): string {
   const parts = name
@@ -36,13 +38,22 @@ export default function Sidebar() {
   const { user, logout } = useAdminAuth();
   const { confirmAction } = useFeedback();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
 
   const pendingRequestsCount = data.requests.filter((r) => r.status === 'Menunggu').length;
+  const pendingVerificationsCount = data.employees.filter(
+    (e) => !e.isAdmin && e.approvalStatus === 'pending'
+  ).length;
 
   const menuItems = [
     { label: 'Ringkasan', href: '/', icon: LayoutDashboard },
     { label: 'Rekap Kehadiran', href: '/rekap', icon: ClipboardCheck },
-    { label: 'Direktori Pegawai', href: '/pegawai', icon: Users },
+    {
+      label: 'Direktori Pegawai',
+      href: '/pegawai',
+      icon: Users,
+      badge: pendingVerificationsCount,
+    },
     { label: 'Izin & Cuti', href: '/izin', icon: CalendarDays, badge: pendingRequestsCount },
     { label: 'Tunjangan Kinerja', href: '/tukin', icon: Coins },
     { label: 'Pengaturan', href: '/pengaturan', icon: Settings },
@@ -135,18 +146,40 @@ export default function Sidebar() {
 
       {/* Active Admin Profile */}
       <div className="p-4 border-t border-white/10 bg-[#050E22]">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-full bg-[#16366C] border border-white/15 flex items-center justify-center font-bold text-xs text-white shrink-0">
-            {getInitials(user?.name || 'Admin')}
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-xs font-semibold text-white truncate">
-              {user?.name || 'Administrator'}
-            </p>
-            <p className="text-[11px] text-slate-300 font-mono tabular-nums truncate">
-              {user?.nip || 'Admin KPU Sulut'}
-            </p>
-          </div>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              setMobileOpen(false);
+              setAccountModalOpen(true);
+            }}
+            title="Ganti NIP & Kata Sandi Admin"
+            className="flex items-center gap-3 flex-1 min-w-0 text-left rounded-lg p-1 -m-1 hover:bg-white/10 transition-colors"
+          >
+            <div className="w-9 h-9 rounded-full bg-[#16366C] border border-white/15 flex items-center justify-center font-bold text-xs text-white shrink-0">
+              {getInitials(user?.name || 'Admin')}
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-semibold text-white truncate">
+                {user?.name || 'Administrator'}
+              </p>
+              <p className="text-[11px] text-slate-300 font-mono tabular-nums truncate">
+                {user?.nip || 'Admin KPU Sulut'}
+              </p>
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileOpen(false);
+              setAccountModalOpen(true);
+            }}
+            aria-label="Ganti NIP dan kata sandi admin"
+            title="Ganti NIP & Kata Sandi"
+            className="p-2 text-slate-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors shrink-0"
+          >
+            <KeyRound className="w-4 h-4" />
+          </button>
           <button
             type="button"
             onClick={handleLogout}
@@ -189,6 +222,8 @@ export default function Sidebar() {
       >
         {sidebarContent}
       </aside>
+
+      <AdminAccountModal open={accountModalOpen} onClose={() => setAccountModalOpen(false)} />
     </>
   );
 }
