@@ -32,24 +32,15 @@ export default function IzinPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [reviewTarget, busy]);
 
-  const adminUids = new Set(data.employees.filter((e) => e.isAdmin).map((e) => e.id));
-  const adminNips = new Set(
-    data.employees.filter((e) => e.isAdmin && e.nip).map((e) => e.nip.trim())
-  );
-  const employeeRequests = data.requests.filter(
-    (req) =>
-      !(req.uid && adminUids.has(req.uid)) &&
-      !(req.nip && adminNips.has(req.nip.trim()))
-  );
-
+  // ponytail: all requests shown regardless of admin flag to prevent orphan pending notifications
   const counts = {
-    Semua: employeeRequests.length,
-    Menunggu: employeeRequests.filter((r) => r.status === 'Menunggu').length,
-    Disetujui: employeeRequests.filter((r) => r.status === 'Disetujui').length,
-    Ditolak: employeeRequests.filter((r) => r.status === 'Ditolak').length,
+    Semua: data.requests.length,
+    Menunggu: data.requests.filter((r) => r.status === 'Menunggu').length,
+    Disetujui: data.requests.filter((r) => r.status === 'Disetujui').length,
+    Ditolak: data.requests.filter((r) => r.status === 'Ditolak').length,
   };
 
-  const filteredRequests = employeeRequests.filter(
+  const filteredRequests = data.requests.filter(
     (req) => filterStatus === 'Semua' || req.status === filterStatus
   );
 
