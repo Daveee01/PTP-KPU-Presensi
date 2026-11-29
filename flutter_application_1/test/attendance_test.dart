@@ -25,6 +25,29 @@ void main() {
     expect(WorkPolicy.isWfhForSchedule(saturday, 'keuangan', schedule), isFalse);
     expect(WorkPolicy.isWfhForSchedule(friday, 'hukum', schedule), isFalse);
     expect(WorkPolicy.isWfhForSchedule(friday, null, schedule), isFalse);
+
+    // 2-group WFH split inside same subbagian (Kelompok A vs Kelompok B)
+    const splitSchedule = {
+      'keuangan': ['Selasa', 'Jumat'],
+      'keuangan__A': ['Selasa', 'Kamis'],
+      'keuangan__B': ['Rabu', 'Jumat'],
+    };
+    expect(
+      WorkPolicy.isWfhForSchedule(tuesday, 'keuangan', splitSchedule, wfhGroup: 'A'),
+      isTrue,
+    );
+    expect(
+      WorkPolicy.isWfhForSchedule(tuesday, 'keuangan', splitSchedule, wfhGroup: 'B'),
+      isFalse,
+    );
+    expect(
+      WorkPolicy.isWfhForSchedule(friday, 'keuangan', splitSchedule, wfhGroup: 'B'),
+      isTrue,
+    );
+    expect(
+      WorkPolicy.isWfhForSchedule(friday, 'keuangan', splitSchedule, wfhGroup: 'A'),
+      isFalse,
+    );
   });
 
   test('Effective duration excludes only the overlapping ISHOMA interval', () {

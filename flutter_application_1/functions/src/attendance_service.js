@@ -43,9 +43,13 @@ export function haversineMeters(lat1, lon1, lat2, lon2) {
   return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-export function isWfhAllowed(dayName, subdepartmentId, wfhSchedule) {
+export function isWfhAllowed(dayName, subdepartmentId, wfhSchedule, wfhGroup = null) {
   const slug = resolveSubdepartmentSlug(subdepartmentId);
   if (!slug || !wfhSchedule || typeof wfhSchedule !== 'object') return false;
+  const cleanGroup = wfhGroup === 'A' || wfhGroup === 'B' ? wfhGroup : null;
+  if (cleanGroup && Array.isArray(wfhSchedule[`${slug}__${cleanGroup}`])) {
+    return wfhSchedule[`${slug}__${cleanGroup}`].includes(dayName);
+  }
   const days = wfhSchedule[slug];
   return Array.isArray(days) && days.includes(dayName);
 }
@@ -123,20 +127,29 @@ export function createAttendanceService({ db, clock = () => new Date(), fieldVal
 
       const nowDate = clock();
       const wita = toWitaParts(nowDate);
-
-      if (wita.weekday === 0 || wita.weekday === 6) {
-        throw new HttpsError('failed-precondition', 'Presensi tidak tersedia pada hari libur akhir pekan.');
-      }
+      const isWeekend = wita.weekday === 0 || wita.weekday === 6;
 
       const settingsSnap = await db.doc('settings/general').get();
       const settings = settingsSnap.exists ? settingsSnap.data() : {};
       const holidays = Array.isArray(settings?.holidays) ? settings.holidays : [];
       const holidayToday = holidays.find((h) => h && h.date === wita.dateKey);
-      if (holidayToday) {
-        throw new HttpsError(
-          'failed-precondition',
-          `Presensi dinonaktifkan pada hari libur: ${holidayToday.name || wita.dateKey}.`
-        );
+
+      const tahapanWorkdays = Array.isArray(settings?.tahapanWorkdays) ? settings.tahapanWorkdays : [];
+      const tahapanToday = tahapanWorkdays.find((t) => t && t.date === wita.dateKey);
+      const tahapanActive = settings?.tahapanActive === true;
+      const tahapanDefaultMode = settings?.tahapanDefaultMode === 'WFH' ? 'WFH' : 'WFO';
+      const tahapanOverrideWfh = settings?.tahapanOverrideWfh === true;
+
+      if (!tahapanToday && !tahapanActive) {
+        if (isWeekend) {
+          throw new HttpsError('failed-precondition', 'Presensi tidak tersedia pada hari libur akhir pekan.');
+        }
+        if (holidayToday) {
+          throw new HttpsError(
+            'failed-precondition',
+            `Presensi dinonaktifkan pada hari libur: ${holidayToday.name || wita.dateKey}.`
+          );
+        }
       }
 
       if (authMethod === 'pin') {
@@ -149,8 +162,22 @@ export function createAttendanceService({ db, clock = () => new Date(), fieldVal
         });
       }
 
-      const wfhToday = isWfhAllowed(wita.dayName, profile.subdepartmentId, settings?.wfhSchedule);
-      const mode = wfhToday ? 'WFH' : 'WFO';
+      let mode;
+      if (tahapanToday) {
+        mode = tahapanToday.mode === 'WFH' ? 'WFH' : 'WFO';
+      } else if (isWeekend || holidayToday) {
+        mode = tahapanDefaultMode;
+      } else if (tahapanActive && tahapanOverrideWfh) {
+        mode = 'WFO';
+      } else {
+        const wfhToday = isWfhAllowed(
+          wita.dayName,
+          profile.subdepartmentId,
+          settings?.wfhSchedule,
+          profile.wfhGroup
+        );
+        mode = wfhToday ? 'WFH' : 'WFO';
+      }
 
       const lat = typeof request.data?.latitude === 'number' ? request.data.latitude : null;
       const lng = typeof request.data?.longitude === 'number' ? request.data.longitude : null;

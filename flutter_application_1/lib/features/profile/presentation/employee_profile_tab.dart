@@ -114,7 +114,23 @@ class EmployeeProfileTab extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              text('Jadwal WFH Subbagian Anda', size: 14, weight: FontWeight.w700),
+              Row(
+                children: [
+                  Expanded(
+                    child: text(
+                      'Jadwal WFH Subbagian Anda',
+                      size: 14,
+                      weight: FontWeight.w700,
+                    ),
+                  ),
+                  if (user?.wfhGroup != null)
+                    pill(
+                      'Kelompok ${user!.wfhGroup}',
+                      info,
+                      bg: infoBg,
+                    ),
+                ],
+              ),
               const SizedBox(height: 4),
               text(
                 user?.role.requiresSubdepartment == false

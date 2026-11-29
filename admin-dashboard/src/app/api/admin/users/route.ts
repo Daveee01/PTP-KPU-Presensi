@@ -59,6 +59,7 @@ function validateUserFields(body: Record<string, unknown>) {
       role,
       departmentId: null as string | null,
       subdepartmentId: null as string | null,
+      wfhGroup: null as 'A' | 'B' | null,
       positionLabel: positionLabel || roleMeta.label,
     };
   }
@@ -77,6 +78,7 @@ function validateUserFields(body: Record<string, unknown>) {
       role,
       departmentId,
       subdepartmentId: null as string | null,
+      wfhGroup: null as 'A' | 'B' | null,
       positionLabel: positionLabel || roleMeta.label,
     };
   }
@@ -85,12 +87,16 @@ function validateUserFields(body: Record<string, unknown>) {
     throw { status: 400, message: 'Subbagian harus berada di bawah bagian yang dipilih.' };
   }
 
+  const rawGroup = typeof body.wfhGroup === 'string' ? body.wfhGroup.trim().toUpperCase() : '';
+  const wfhGroup: 'A' | 'B' | null = rawGroup === 'A' || rawGroup === 'B' ? rawGroup : null;
+
   return {
     nip,
     name,
     role,
     departmentId,
     subdepartmentId: rawSub,
+    wfhGroup,
     positionLabel: positionLabel || roleMeta.label,
   };
 }

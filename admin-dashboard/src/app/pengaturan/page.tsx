@@ -5,8 +5,14 @@ import dynamic from 'next/dynamic';
 import Topbar from '@/components/Topbar';
 import { useWorkspace } from '@/lib/store';
 import { useFeedback } from '@/components/FeedbackProvider';
-import { ALL_SUBDEPARTMENTS, WFH_DAYS } from '@/lib/constants';
-import { HolidayItem, WfhSchedule, WorkHoursPolicy } from '@/types';
+import {
+  ALL_SUBDEPARTMENTS,
+  WFH_DAYS,
+  formatWfhDays,
+  isSubdeptSplitWfh,
+  sortWfhDays,
+} from '@/lib/constants';
+import { HolidayItem, TahapanWorkdayItem, WfhSchedule, WorkHoursPolicy } from '@/types';
 import {
   MapPin,
   Calendar,
@@ -18,6 +24,8 @@ import {
   Plus,
   Trash2,
   RotateCcw,
+  Users,
+  CalendarPlus,
 } from 'lucide-react';
 
 const LocationPicker = dynamic(() => import('@/components/LocationPicker'), {
@@ -39,9 +47,22 @@ export default function PengaturanPage() {
   const [wfhSchedule, setWfhSchedule] = useState<WfhSchedule>({});
   const [workHours, setWorkHours] = useState<WorkHoursPolicy>(data.workHours);
   const [holidays, setHolidays] = useState<HolidayItem[]>(data.holidays);
+  const [tahapanActive, setTahapanActive] = useState<boolean>(data.tahapanActive);
+  const [tahapanDefaultMode, setTahapanDefaultMode] = useState<'WFO' | 'WFH'>(
+    data.tahapanDefaultMode
+  );
+  const [tahapanOverrideWfh, setTahapanOverrideWfh] = useState<boolean>(
+    data.tahapanOverrideWfh
+  );
+  const [tahapanWorkdays, setTahapanWorkdays] = useState<TahapanWorkdayItem[]>(
+    data.tahapanWorkdays
+  );
 
   const [newHolidayDate, setNewHolidayDate] = useState('');
   const [newHolidayName, setNewHolidayName] = useState('');
+  const [newTahapanDate, setNewTahapanDate] = useState('');
+  const [newTahapanName, setNewTahapanName] = useState('');
+  const [newTahapanMode, setNewTahapanMode] = useState<'WFO' | 'WFH'>('WFO');
 
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -57,6 +78,10 @@ export default function PengaturanPage() {
     setWfhSchedule(data.wfhSchedule || {});
     setWorkHours(data.workHours);
     setHolidays(data.holidays || []);
+    setTahapanActive(data.tahapanActive === true);
+    setTahapanDefaultMode(data.tahapanDefaultMode === 'WFH' ? 'WFH' : 'WFO');
+    setTahapanOverrideWfh(data.tahapanOverrideWfh === true);
+    setTahapanWorkdays(data.tahapanWorkdays || []);
   }, [data, isLoaded, isDirty]);
 
   const markDirty = () => {
@@ -71,6 +96,10 @@ export default function PengaturanPage() {
     setWfhSchedule(data.wfhSchedule || {});
     setWorkHours(data.workHours);
     setHolidays(data.holidays || []);
+    setTahapanActive(data.tahapanActive === true);
+    setTahapanDefaultMode(data.tahapanDefaultMode === 'WFH' ? 'WFH' : 'WFO');
+    setTahapanOverrideWfh(data.tahapanOverrideWfh === true);
+    setTahapanWorkdays(data.tahapanWorkdays || []);
     setIsDirty(false);
     setErrorMsg('');
     showToast('info', 'Perubahan Dibatalkan', 'Pengaturan dikembalikan sesuai data terakhir di server.');
@@ -99,13 +128,41 @@ export default function PengaturanPage() {
     );
   };
 
-  const toggleDayForSubdept = (subdeptId: string, day: string) => {
+  const toggleDayForKey = (scheduleKey: string, day: string) => {
     setWfhSchedule((prev) => {
-      const currentDays = prev[subdeptId] || [];
-      const updated = currentDays.includes(day)
+      const currentDays = prev[scheduleKey] || [];
+      const rawUpdated = currentDays.includes(day)
         ? currentDays.filter((d) => d !== day)
         : [...currentDays, day];
-      return { ...prev, [subdeptId]: updated };
+      return { ...prev, [scheduleKey]: sortWfhDays(rawUpdated) };
+    });
+    markDirty();
+  };
+
+  const isSplitGroupEnabled = (subdeptId: string) =>
+    isSubdeptSplitWfh(subdeptId, wfhSchedule);
+
+  const toggleSplitGroupForSubdept = (subdeptId: string) => {
+    setWfhSchedule((prev) => {
+      const next: WfhSchedule = { ...prev };
+      const keyA = `${subdeptId}__A`;
+      const keyB = `${subdeptId}__B`;
+      const baseDays = sortWfhDays(prev[subdeptId]);
+      if (Array.isArray(next[keyA]) || Array.isArray(next[keyB])) {
+        delete next[keyA];
+        delete next[keyB];
+        next[subdeptId] = baseDays;
+      } else {
+        next[subdeptId] = baseDays;
+        if (baseDays.length >= 2) {
+          next[keyA] = sortWfhDays(baseDays.filter((_, idx) => idx % 2 === 0));
+          next[keyB] = sortWfhDays(baseDays.filter((_, idx) => idx % 2 === 1));
+        } else {
+          next[keyA] = ['Selasa', 'Kamis'];
+          next[keyB] = ['Rabu', 'Jumat'];
+        }
+      }
+      return next;
     });
     markDirty();
   };
@@ -118,6 +175,30 @@ export default function PengaturanPage() {
     setWfhSchedule(updated);
     markDirty();
     showToast('info', 'Jadwal WFH Diatur', 'Seluruh subbagian diatur Selasa & Jumat. Klik Simpan untuk menerapkan.');
+  };
+
+  const handleAddTahapanWorkday = () => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(newTahapanDate) || newTahapanName.trim().length < 2) {
+      showToast('warning', 'Input Belum Lengkap', 'Pilih tanggal dan isi nama kegiatan tahapan.');
+      return;
+    }
+    if (tahapanWorkdays.some((t) => t.date === newTahapanDate)) {
+      showToast('warning', 'Tanggal Duplikat', 'Tanggal hari kerja tahapan tersebut sudah ada di daftar.');
+      return;
+    }
+    setTahapanWorkdays((prev) =>
+      [...prev, { date: newTahapanDate, name: newTahapanName.trim(), mode: newTahapanMode }].sort(
+        (a, b) => a.date.localeCompare(b.date)
+      )
+    );
+    setNewTahapanDate('');
+    setNewTahapanName('');
+    markDirty();
+  };
+
+  const handleRemoveTahapanWorkday = (date: string) => {
+    setTahapanWorkdays((prev) => prev.filter((t) => t.date !== date));
+    markDirty();
   };
 
   const handleAddHoliday = () => {
@@ -162,14 +243,25 @@ export default function PengaturanPage() {
       return;
     }
 
+    const normalizedWfhSchedule: WfhSchedule = {};
+    Object.entries(wfhSchedule).forEach(([key, days]) => {
+      if (Array.isArray(days)) {
+        normalizedWfhSchedule[key] = sortWfhDays(days);
+      }
+    });
+
     setIsSaving(true);
     const res = await updateSettings({
       latitude: latNum,
       longitude: lngNum,
       radius: radNum,
-      wfhSchedule,
+      wfhSchedule: normalizedWfhSchedule,
       workHours,
       holidays,
+      tahapanActive,
+      tahapanDefaultMode,
+      tahapanOverrideWfh,
+      tahapanWorkdays,
     });
     setIsSaving(false);
 
@@ -321,36 +413,167 @@ export default function PengaturanPage() {
 
             <div className="space-y-3">
               {ALL_SUBDEPARTMENTS.map((subdept) => {
+                const splitEnabled = isSplitGroupEnabled(subdept.id);
                 const activeDays = wfhSchedule[subdept.id] || [];
+                const groupADays = wfhSchedule[`${subdept.id}__A`] || [];
+                const groupBDays = wfhSchedule[`${subdept.id}__B`] || [];
                 return (
                   <div
                     key={subdept.id}
-                    className="p-4 bg-slate-50 rounded-xl border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className="p-4 bg-slate-50 rounded-xl border border-slate-200/80 space-y-3"
                   >
-                    <div>
-                      <p className="text-sm font-semibold text-slate-900">{subdept.name}</p>
-                      <p className="text-[11px] text-slate-500 mt-0.5">{subdept.departmentName}</p>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-semibold text-slate-900">{subdept.name}</p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">{subdept.departmentName}</p>
+                        <p className="text-[11px] text-slate-600 mt-1">
+                          {!splitEnabled ? (
+                            <>
+                              Default Subbagian:{' '}
+                              <span className="font-semibold text-slate-800">
+                                {formatWfhDays(activeDays)}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              Default:{' '}
+                              <span className="font-semibold text-slate-800">
+                                {formatWfhDays(activeDays)}
+                              </span>
+                              {' • '}Klp A:{' '}
+                              <span className="font-semibold text-blue-700">
+                                {formatWfhDays(groupADays)}
+                              </span>
+                              {' • '}Klp B:{' '}
+                              <span className="font-semibold text-emerald-700">
+                                {formatWfhDays(groupBDays)}
+                              </span>
+                            </>
+                          )}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => toggleSplitGroupForSubdept(subdept.id)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors self-start sm:self-auto ${
+                          splitEnabled
+                            ? 'bg-blue-50 border-blue-200 text-blue-800 hover:bg-blue-100'
+                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        <Users className="w-3.5 h-3.5" />
+                        <span>{splitEnabled ? 'Mode 2 Kelompok (A & B) Aktif' : 'Bagi 2 Kelompok (A & B)'}</span>
+                      </button>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {WFH_DAYS.map((day) => {
-                        const checked = activeDays.includes(day);
-                        return (
-                          <button
-                            type="button"
-                            key={day}
-                            aria-pressed={checked}
-                            onClick={() => toggleDayForSubdept(subdept.id, day)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                              checked
-                                ? 'bg-[#07142F] text-white'
-                                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-                            }`}
-                          >
-                            {day}
-                          </button>
-                        );
-                      })}
-                    </div>
+
+                    {!splitEnabled ? (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 border-t border-slate-200/70">
+                        <span className="text-xs font-bold text-slate-800 bg-slate-200/80 px-2.5 py-1 rounded-md w-fit">
+                          Default Subbagian (WFH)
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {WFH_DAYS.map((day) => {
+                            const checked = activeDays.includes(day);
+                            return (
+                              <button
+                                type="button"
+                                key={day}
+                                aria-pressed={checked}
+                                onClick={() => toggleDayForKey(subdept.id, day)}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                                  checked
+                                    ? 'bg-[#07142F] text-white'
+                                    : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                                }`}
+                              >
+                                {day}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5 pt-1 border-t border-slate-200/70">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-slate-800 bg-slate-200/80 px-2.5 py-1 rounded-md w-fit">
+                            Default Subbagian (WFH)
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {WFH_DAYS.map((day) => {
+                              const checked = activeDays.includes(day);
+                              return (
+                                <button
+                                  type="button"
+                                  key={`DEF-${day}`}
+                                  aria-pressed={checked}
+                                  onClick={() => toggleDayForKey(subdept.id, day)}
+                                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                                    checked
+                                      ? 'bg-[#07142F] text-white'
+                                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  {day}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-blue-900 bg-blue-100/80 px-2.5 py-1 rounded-md w-fit">
+                            Kelompok A (WFH)
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {WFH_DAYS.map((day) => {
+                              const checked = groupADays.includes(day);
+                              return (
+                                <button
+                                  type="button"
+                                  key={`A-${day}`}
+                                  aria-pressed={checked}
+                                  onClick={() => toggleDayForKey(`${subdept.id}__A`, day)}
+                                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                                    checked
+                                      ? 'bg-blue-700 text-white'
+                                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  {day}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-emerald-900 bg-emerald-100/80 px-2.5 py-1 rounded-md w-fit">
+                            Kelompok B (WFH)
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {WFH_DAYS.map((day) => {
+                              const checked = groupBDays.includes(day);
+                              return (
+                                <button
+                                  type="button"
+                                  key={`B-${day}`}
+                                  aria-pressed={checked}
+                                  onClick={() => toggleDayForKey(`${subdept.id}__B`, day)}
+                                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                                    checked
+                                      ? 'bg-emerald-700 text-white'
+                                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  {day}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                          Tetapkan <strong>Default Subbagian</strong>, <strong>Kelompok A</strong>, atau <strong>Kelompok B</strong> pada masing-masing pegawai melalui menu <strong>Pegawai → Edit / Tambah</strong>. Hari selain yang dipilih otomatis berstatus WFO.
+                        </p>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -554,6 +777,162 @@ export default function PengaturanPage() {
               {holidays.length === 0 && (
                 <p className="py-6 text-center text-xs text-slate-500">
                   Belum ada daftar hari libur nasional yang dikonfigurasi.
+                </p>
+              )}
+            </div>
+          </section>
+
+          {/* 5. Hari Kerja Masa Tahapan (Tanggal Merah, Akhir Pekan & WFH) */}
+          <section className="bg-white p-5 sm:p-6 rounded-xl border border-slate-200 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-rose-50 text-[#D52832] flex items-center justify-center">
+                  <CalendarPlus className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    Hari Kerja Masa Tahapan (Tanggal Merah, Akhir Pekan &amp; WFH)
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Buka presensi pada hari libur/tanggal merah, Sabtu/Minggu, atau atur mode WFH/WFO khusus selama masa Tahapan Pemilu/Pilkada
+                  </p>
+                </div>
+              </div>
+
+              <label className="inline-flex items-center gap-2.5 cursor-pointer select-none px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50">
+                <input
+                  type="checkbox"
+                  checked={tahapanActive}
+                  onChange={(e) => {
+                    setTahapanActive(e.target.checked);
+                    markDirty();
+                  }}
+                  className="w-4 h-4 accent-[#D52832] rounded"
+                />
+                <span className="text-xs font-bold text-slate-800">
+                  Mode Tahapan Aktif
+                </span>
+              </label>
+            </div>
+
+            {tahapanActive && (
+              <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-3">
+                <p className="text-xs font-semibold text-amber-900">
+                  Mode Masa Tahapan sedang AKTIF — presensi otomatis dibuka pada hari Sabtu, Minggu, dan Tanggal Merah.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="tahapan-default-mode"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
+                      Mode Default Akhir Pekan &amp; Tanggal Merah
+                    </label>
+                    <select
+                      id="tahapan-default-mode"
+                      value={tahapanDefaultMode}
+                      onChange={(e) => {
+                        setTahapanDefaultMode(e.target.value === 'WFH' ? 'WFH' : 'WFO');
+                        markDirty();
+                      }}
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-semibold"
+                    >
+                      <option value="WFO">WFO — Wajib dalam radius kantor</option>
+                      <option value="WFH">WFH — Radius kantor dinonaktifkan</option>
+                    </select>
+                  </div>
+                  <div className="flex items-end">
+                    <label className="inline-flex items-center gap-2 cursor-pointer text-xs text-slate-700 font-medium bg-white px-3 py-2 rounded-lg border border-slate-200 w-full">
+                      <input
+                        type="checkbox"
+                        checked={tahapanOverrideWfh}
+                        onChange={(e) => {
+                          setTahapanOverrideWfh(e.target.checked);
+                          markDirty();
+                        }}
+                        className="w-4 h-4 accent-[#07142F] rounded"
+                      />
+                      <span>Ubah jadwal WFH reguler (Sen–Jum) menjadi WFO selama Tahapan</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-slate-700">
+                Daftar Tanggal Hari Kerja Tahapan Khusus (Menimpa Tanggal Merah / Akhir Pekan / WFH)
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <input
+                  type="date"
+                  aria-label="Tanggal hari kerja tahapan"
+                  value={newTahapanDate}
+                  onChange={(e) => setNewTahapanDate(e.target.value)}
+                  className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm"
+                />
+                <input
+                  type="text"
+                  aria-label="Nama kegiatan tahapan"
+                  placeholder="Nama kegiatan (misal: Tahapan Rekapitulasi / Piket Tanggal Merah)"
+                  value={newTahapanName}
+                  onChange={(e) => setNewTahapanName(e.target.value)}
+                  className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm"
+                />
+                <select
+                  aria-label="Mode presensi hari tahapan"
+                  value={newTahapanMode}
+                  onChange={(e) => setNewTahapanMode(e.target.value === 'WFH' ? 'WFH' : 'WFO')}
+                  className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold"
+                >
+                  <option value="WFO">WFO (Radius Kantor)</option>
+                  <option value="WFH">WFH (Radius Nonaktif)</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={handleAddTahapanWorkday}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#07142F] hover:bg-[#10244D] text-white rounded-lg text-xs sm:text-sm font-semibold transition-colors"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Tambah</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+              {tahapanWorkdays.map((item) => (
+                <div
+                  key={item.date}
+                  className="px-4 py-2.5 flex items-center justify-between gap-3 bg-white text-xs"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="font-mono tabular-nums font-semibold text-slate-800 shrink-0">
+                      {item.date}
+                    </span>
+                    <span className="text-slate-700 truncate">{item.name}</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                        item.mode === 'WFH'
+                          ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                          : 'bg-slate-100 text-slate-700 border border-slate-200'
+                      }`}
+                    >
+                      {item.mode === 'WFH' ? 'WFH (Tanpa Radius)' : 'WFO (Radius Kantor)'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveTahapanWorkday(item.date)}
+                    aria-label={`Hapus ${item.name}`}
+                    className="p-1.5 text-slate-400 hover:text-rose-700 hover:bg-rose-50 rounded-lg"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+              {tahapanWorkdays.length === 0 && (
+                <p className="py-6 text-center text-xs text-slate-500">
+                  Belum ada tanggal khusus hari kerja tahapan yang ditambahkan.
                 </p>
               )}
             </div>

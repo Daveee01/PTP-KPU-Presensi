@@ -9,11 +9,13 @@ import {
   DEPARTMENTS,
   DIVISIONS,
   ROLES,
+  formatWfhDays,
   getRoleLabel,
+  isSubdeptSplitWfh,
   resolveSubdepartmentSlug,
   resolveUnitDisplay,
 } from '@/lib/constants';
-import { Employee, JobRoleId } from '@/types';
+import { Employee, JobRoleId, WfhGroup } from '@/types';
 import {
   UserPlus,
   Pencil,
@@ -103,6 +105,7 @@ export default function PegawaiPage() {
   const [subdepartmentId, setSubdepartmentId] = useState<string>(
     DEPARTMENTS[0].subdepartments[0].id
   );
+  const [wfhGroup, setWfhGroup] = useState<'' | WfhGroup>('');
   const [formError, setFormError] = useState('');
 
   const selectedRoleMeta = ROLES.find((r) => r.id === role) || ROLES[6];
@@ -110,6 +113,16 @@ export default function PegawaiPage() {
   const requiresSubdepartment = selectedRoleMeta.requiresSubdepartment;
   const isKepalaDivisi = role === 'kepala_divisi';
   const currentDept = DEPARTMENTS.find((d) => d.id === departmentId) || DEPARTMENTS[0];
+  const selectedSubdeptSlug = resolveSubdepartmentSlug(subdepartmentId) || subdepartmentId;
+  const selectedSubdeptSplit =
+    requiresSubdepartment && isSubdeptSplitWfh(selectedSubdeptSlug, data.wfhSchedule);
+  const selectedDefaultWfhLabel = formatWfhDays(data.wfhSchedule[selectedSubdeptSlug]);
+  const selectedGroupAWfhLabel = formatWfhDays(
+    data.wfhSchedule[`${selectedSubdeptSlug}__A`] ?? data.wfhSchedule[selectedSubdeptSlug]
+  );
+  const selectedGroupBWfhLabel = formatWfhDays(
+    data.wfhSchedule[`${selectedSubdeptSlug}__B`] ?? data.wfhSchedule[selectedSubdeptSlug]
+  );
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
@@ -138,6 +151,7 @@ export default function PegawaiPage() {
     setSelectedDivision(DIVISIONS[0]);
     setDepartmentId(DEPARTMENTS[0].id);
     setSubdepartmentId(DEPARTMENTS[0].subdepartments[0].id);
+    setWfhGroup('');
     setFormError('');
     setIsModalOpen(true);
   };
@@ -147,6 +161,7 @@ export default function PegawaiPage() {
     const dept = DEPARTMENTS.find((d) => d.id === emp.departmentId) || DEPARTMENTS[0];
     const resolvedSlug =
       resolveSubdepartmentSlug(emp.subdepartmentId) || dept.subdepartments[0].id;
+    const splitActive = isSubdeptSplitWfh(resolvedSlug, data.wfhSchedule);
     setEditingEmployee(emp);
     setNip(emp.nip);
     setName(emp.name);
@@ -154,6 +169,13 @@ export default function PegawaiPage() {
     setSelectedDivision(extractDivisionFromPosition(emp.positionLabel));
     setDepartmentId(dept.id);
     setSubdepartmentId(roleMeta.requiresSubdepartment ? resolvedSlug : '');
+    setWfhGroup(
+      roleMeta.requiresSubdepartment &&
+        splitActive &&
+        (emp.wfhGroup === 'A' || emp.wfhGroup === 'B')
+        ? emp.wfhGroup
+        : ''
+    );
     setFormError('');
     setIsModalOpen(true);
   };
@@ -162,7 +184,18 @@ export default function PegawaiPage() {
     setDepartmentId(nextDeptId);
     const dept = DEPARTMENTS.find((d) => d.id === nextDeptId);
     if (dept && requiresSubdepartment) {
-      setSubdepartmentId(dept.subdepartments[0]?.id || '');
+      const nextSub = dept.subdepartments[0]?.id || '';
+      setSubdepartmentId(nextSub);
+      if (!isSubdeptSplitWfh(nextSub, data.wfhSchedule)) {
+        setWfhGroup('');
+      }
+    }
+  };
+
+  const handleSubdepartmentChange = (nextSubId: string) => {
+    setSubdepartmentId(nextSubId);
+    if (!isSubdeptSplitWfh(nextSubId, data.wfhSchedule)) {
+      setWfhGroup('');
     }
   };
 
@@ -171,12 +204,18 @@ export default function PegawaiPage() {
     const meta = ROLES.find((r) => r.id === nextRole);
     if (!meta?.requiresDepartment) {
       setSubdepartmentId('');
+      setWfhGroup('');
     } else if (!meta.requiresSubdepartment) {
       setSubdepartmentId('');
+      setWfhGroup('');
     } else {
       const dept = DEPARTMENTS.find((d) => d.id === departmentId) || DEPARTMENTS[0];
+      const nextSub = dept.subdepartments[0]?.id || '';
       setDepartmentId(dept.id);
-      setSubdepartmentId(dept.subdepartments[0]?.id || '');
+      setSubdepartmentId(nextSub);
+      if (!isSubdeptSplitWfh(nextSub, data.wfhSchedule)) {
+        setWfhGroup('');
+      }
     }
   };
 
@@ -203,12 +242,15 @@ export default function PegawaiPage() {
         ? `Kepala ${selectedDivision}`
         : getRoleLabel(role);
 
+      const subdeptSplit = requiresSubdepartment && isSubdeptSplitWfh(subdepartmentId, data.wfhSchedule);
       const payload = {
         nip: nip.trim(),
         name: name.trim(),
         role,
         departmentId: requiresDepartment ? departmentId : null,
         subdepartmentId: requiresSubdepartment ? subdepartmentId : null,
+        wfhGroup:
+          subdeptSplit && (wfhGroup === 'A' || wfhGroup === 'B') ? wfhGroup : null,
         positionLabel: resolvedPositionLabel,
       };
       const res = editingEmployee
@@ -554,7 +596,20 @@ export default function PegawaiPage() {
                       </div>
                     </td>
                     <td className="px-4 py-3.5">
-                      <div className="text-xs font-semibold text-slate-800">{unitLabel}</div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs font-semibold text-slate-800">{unitLabel}</span>
+                        {emp.wfhGroup && isSubdeptSplitWfh(emp.subdepartmentId, data.wfhSchedule) && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                              emp.wfhGroup === 'A'
+                                ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            }`}
+                          >
+                            WFH Klp {emp.wfhGroup}
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[11px] text-slate-500 mt-0.5">
                         {dept ? `${roleLabel} • ${dept.name}` : 'KPU Provinsi Sulawesi Utara'}
                       </div>
@@ -764,6 +819,17 @@ export default function PegawaiPage() {
                   <span className="px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-medium">
                     {unitLabel}
                   </span>
+                  {emp.wfhGroup && isSubdeptSplitWfh(emp.subdepartmentId, data.wfhSchedule) && (
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${
+                        emp.wfhGroup === 'A'
+                          ? 'bg-blue-50 text-blue-700 border-blue-200'
+                          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      }`}
+                    >
+                      WFH Klp {emp.wfhGroup}
+                    </span>
+                  )}
                   {renderStatusBadge(emp)}
                   <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">
                     {emp.hasPin ? 'PIN Terdaftar' : 'PIN Belum Diatur'}
@@ -961,27 +1027,82 @@ export default function PegawaiPage() {
                 )}
 
                 {requiresSubdepartment && (
-                  <div>
-                    <label
-                      htmlFor="emp-subdept"
-                      className="block text-xs font-semibold text-slate-700 mb-1"
-                    >
-                      Subbagian (Acuan Jadwal WFH)
-                    </label>
-                    <select
-                      id="emp-subdept"
-                      name="subdepartmentId"
-                      value={subdepartmentId}
-                      onChange={(e) => setSubdepartmentId(e.target.value)}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm"
-                    >
-                      {currentDept.subdepartments.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <>
+                    <div>
+                      <label
+                        htmlFor="emp-subdept"
+                        className="block text-xs font-semibold text-slate-700 mb-1"
+                      >
+                        Subbagian (Acuan Jadwal WFH)
+                      </label>
+                      <select
+                        id="emp-subdept"
+                        name="subdepartmentId"
+                        value={subdepartmentId}
+                        onChange={(e) => handleSubdepartmentChange(e.target.value)}
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm"
+                      >
+                        {currentDept.subdepartments.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {selectedSubdeptSplit ? (
+                      <div>
+                        <label
+                          htmlFor="emp-wfh-group"
+                          className="block text-xs font-semibold text-slate-700 mb-1"
+                        >
+                          Kelompok WFH (Subbagian 2 Kelompok)
+                        </label>
+                        <select
+                          id="emp-wfh-group"
+                          name="wfhGroup"
+                          value={wfhGroup}
+                          onChange={(e) => setWfhGroup(e.target.value as '' | WfhGroup)}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm"
+                        >
+                          <option value="">
+                            Default Subbagian ({selectedDefaultWfhLabel})
+                          </option>
+                          <option value="A">
+                            Kelompok A ({selectedGroupAWfhLabel})
+                          </option>
+                          <option value="B">
+                            Kelompok B ({selectedGroupBWfhLabel})
+                          </option>
+                        </select>
+                        <p className="text-[11px] text-slate-500 mt-1">
+                          Jadwal mengikuti <strong>Pengaturan → Jadwal WFH per Subbagian</strong>.
+                          Pilih Kelompok A/B untuk pembagian piket WFO &amp; WFH, atau gunakan
+                          Default Subbagian.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-slate-700">
+                            Kelompok WFH
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white border border-slate-200 text-slate-700">
+                            Default Subbagian
+                          </span>
+                        </div>
+                        <p className="text-xs font-semibold text-slate-900">
+                          Jadwal WFH: {selectedDefaultWfhLabel}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          Mengikuti pengaturan default subbagian ini. Aktifkan{' '}
+                          <strong>Bagi 2 Kelompok (A &amp; B)</strong> di menu{' '}
+                          <strong>Pengaturan → Jadwal WFH per Subbagian</strong> jika subbagian
+                          dibagi menjadi dua kelompok.
+                        </p>
+                      </div>
+                    )}
+                  </>
                 )}
 
                 <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-2.5">

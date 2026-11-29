@@ -67,7 +67,19 @@ class _AttendanceFlowDialogState extends State<AttendanceFlowDialog> {
   void initState() {
     super.initState();
     _checkBiometricSupport();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _startLocationDetection());
+    if (widget.isWfh) {
+      // WFH disables office radius verification and proceeds directly to Biometric/PIN.
+      _geoResult = GeolocationVerificationResult(
+        verified: true,
+        distance: 0,
+        radius: widget.store.radius > 0 ? widget.store.radius : 100.0,
+      );
+      _stage = _FlowStage.authentication;
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _startLocationDetection(),
+      );
+    }
   }
 
   @override
@@ -367,7 +379,7 @@ class _AttendanceFlowDialogState extends State<AttendanceFlowDialog> {
                       Expanded(
                         child: Text(
                           widget.isWfh
-                              ? 'Mode WFH terverifikasi'
+                              ? 'Mode WFH aktif • Validasi radius kantor dinonaktifkan'
                               : 'Dalam radius kantor (${_geoResult?.distance.round() ?? 0} m / maks ${_geoResult?.radius.round() ?? 100} m)',
                           style: const TextStyle(
                             fontSize: 12,

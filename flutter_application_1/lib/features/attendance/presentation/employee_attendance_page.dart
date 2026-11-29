@@ -106,17 +106,21 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
   }
 
   Future<void> _handleCheckInOrOut(bool isWfh) async {
-    if (_now.weekday > 5) {
-      showMessage(context, 'Presensi tidak tersedia pada hari akhir pekan.', isError: true);
-      return;
-    }
-    final holidayName = store.holidayNameFor(_now);
-    if (holidayName != null) {
-      showMessage(
-        context,
-        'Presensi dinonaktifkan pada hari libur: $holidayName.',
-        isError: true,
-      );
+    if (!store.isAttendanceOpenForDay(_now)) {
+      final holidayName = store.holidayNameFor(_now);
+      if (holidayName != null) {
+        showMessage(
+          context,
+          'Presensi dinonaktifkan pada hari libur: $holidayName.',
+          isError: true,
+        );
+      } else {
+        showMessage(
+          context,
+          'Presensi tidak tersedia pada hari akhir pekan.',
+          isError: true,
+        );
+      }
       return;
     }
 
@@ -250,6 +254,8 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
 
   Widget _buildHomeTab() {
     final isWfh = store.isWfhForDay(_now);
+    final isAttendanceOpen = store.isAttendanceOpenForDay(_now);
+    final tahapanBanner = store.tahapanBannerFor(_now);
     final holidayName = store.holidayNameFor(_now);
     final isWeekend = _now.weekday > 5;
     final active = _today;
@@ -362,7 +368,11 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
                           ),
                           const SizedBox(width: 5),
                           text(
-                            isWfh ? 'WFH' : 'WFO',
+                            tahapanBanner != null
+                                ? 'TAHAPAN • ${isWfh ? 'WFH' : 'WFO'}'
+                                : isWfh
+                                ? 'WFH'
+                                : 'WFO',
                             size: 11.5,
                             color: Colors.white,
                             weight: FontWeight.w700,
@@ -399,9 +409,11 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
                 ),
                 const SizedBox(height: 6),
                 text(
-                  holidayName != null
+                  tahapanBanner != null
+                      ? '$tahapanBanner • Jam kerja $startClock–$endClock WITA'
+                      : !isAttendanceOpen && holidayName != null
                       ? 'Hari Libur: $holidayName'
-                      : isWeekend
+                      : !isAttendanceOpen && isWeekend
                       ? 'Akhir Pekan — Tidak ada jadwal presensi'
                       : 'Jam kerja $startClock–$endClock WITA • ${store.currentUser?.unitName ?? 'Sekretariat KPU'}',
                   size: 12.5,
@@ -412,8 +424,53 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
           ),
           const SizedBox(height: 14),
 
+          // WFH Radius-Disabled Info Card (WFH stays open without office radius restriction)
+          if (isAttendanceOpen && isWfh) ...[
+            card(
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: infoBg,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.home_work_outlined,
+                      color: info,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        text(
+                          'Mode WFH Aktif — Radius Dinonaktifkan',
+                          size: 13.5,
+                          weight: FontWeight.w700,
+                          color: info,
+                        ),
+                        const SizedBox(height: 2),
+                        text(
+                          'Presensi tetap tersedia dari lokasi kerja Anda tanpa batasan radius kantor KPU Sulut.',
+                          size: 11.5,
+                          color: inkSecondary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              padding: const EdgeInsets.all(14),
+            ),
+            const SizedBox(height: 14),
+          ],
+
           // Pre-check Geofence Status Strip + Visual Mini Map (WFO only)
-          if (!isWfh && !isWeekend && holidayName == null) ...[
+          if (isAttendanceOpen && !isWfh) ...[
             card(
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -598,8 +655,7 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
                     ),
                     onPressed: (_busy ||
                             active?.exited != null ||
-                            isWeekend ||
-                            holidayName != null)
+                            !isAttendanceOpen)
                         ? null
                         : () => _handleCheckInOrOut(isWfh),
                     icon: _busy
@@ -632,7 +688,7 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
                   const SizedBox(height: 10),
                   text(
                     isWfh
-                        ? 'Alur WFH: Verifikasi biometrik/PIN dengan waktu server WITA.'
+                        ? 'Alur WFH: Validasi radius dinonaktifkan • Verifikasi biometrik/PIN dengan waktu server WITA.'
                         : 'Alur WFO: Verifikasi GPS radius kantor + biometrik/PIN.',
                     size: 11.5,
                     color: muted,

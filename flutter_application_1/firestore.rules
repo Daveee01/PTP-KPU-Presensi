@@ -107,7 +107,7 @@ service cloud.firestore {
         let changed = d.diff(resource.data).affectedKeys();
         return isAdmin()
           && changed.hasOnly([
-            'name', 'role', 'departmentId', 'subdepartmentId', 'positionLabel',
+            'name', 'role', 'departmentId', 'subdepartmentId', 'positionLabel', 'wfhGroup',
             'active', 'approvalStatus', 'approvedAt', 'approvedBy',
             'reviewedAt', 'reviewedBy', 'rejectionReason',
             'isOnline', 'updatedAt', 'updatedBy'
@@ -115,6 +115,7 @@ service cloud.firestore {
           && d.isAdmin == resource.data.isAdmin
           && (!('name' in changed) || (d.name is string && d.name.size() >= 2 && d.name.size() <= 150))
           && (!('role' in changed) || validRole(d.role))
+          && (!('wfhGroup' in changed) || d.wfhGroup == null || d.wfhGroup in ['A', 'B'])
           && (!('active' in changed) || d.active is bool)
           && (!('approvalStatus' in changed) || d.approvalStatus in ['pending', 'approved', 'rejected'])
           && (!('updatedBy' in changed) || d.updatedBy == request.auth.uid)
@@ -197,7 +198,11 @@ service cloud.firestore {
       function validSettingsGeneral() {
         let d = request.resource.data;
         return d.keys().hasAll(['latitude', 'longitude', 'radius', 'wfhSchedule'])
-          && d.keys().hasOnly(['latitude', 'longitude', 'radius', 'wfhSchedule', 'workHours', 'holidays', 'updatedAt', 'updatedBy'])
+          && d.keys().hasOnly([
+            'latitude', 'longitude', 'radius', 'wfhSchedule', 'workHours', 'holidays',
+            'tahapanActive', 'tahapanDefaultMode', 'tahapanOverrideWfh', 'tahapanWorkdays',
+            'updatedAt', 'updatedBy'
+          ])
           && d.radius is number && d.radius >= 25 && d.radius <= 1000
           && (
             (d.latitude == null && d.longitude == null)
@@ -207,6 +212,10 @@ service cloud.firestore {
           && d.wfhSchedule is map
           && (!('workHours' in d) || d.workHours is map)
           && (!('holidays' in d) || (d.holidays is list && d.holidays.size() <= 100))
+          && (!('tahapanActive' in d) || d.tahapanActive is bool)
+          && (!('tahapanDefaultMode' in d) || d.tahapanDefaultMode in ['WFO', 'WFH'])
+          && (!('tahapanOverrideWfh' in d) || d.tahapanOverrideWfh is bool)
+          && (!('tahapanWorkdays' in d) || (d.tahapanWorkdays is list && d.tahapanWorkdays.size() <= 150))
           && (!('updatedBy' in d) || d.updatedBy == request.auth.uid)
           && (!('updatedAt' in d) || d.updatedAt == request.time);
       }

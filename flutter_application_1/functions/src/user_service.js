@@ -13,7 +13,7 @@ export function validateAssignment(input) {
   if (!input || typeof input !== 'object') {
     throw new HttpsError('invalid-argument', 'Data pengguna wajib diisi.');
   }
-  const { name, nip, role, departmentId, subdepartmentId, positionLabel } = input;
+  const { name, nip, role, departmentId, subdepartmentId, positionLabel, wfhGroup } = input;
   if (typeof name !== 'string' || name.trim().length < 2 || name.length > 150) {
     throw new HttpsError('invalid-argument', 'Nama harus 2–150 karakter.');
   }
@@ -41,6 +41,7 @@ export function validateAssignment(input) {
       role,
       departmentId: null,
       subdepartmentId: null,
+      wfhGroup: null,
       positionLabel: cleanPosition || roleLabels[role] || 'Pegawai',
     };
   }
@@ -56,12 +57,18 @@ export function validateAssignment(input) {
     throw new HttpsError('invalid-argument', 'Subbagian harus berada di bawah bagian yang dipilih.');
   }
 
+  const cleanGroup =
+    role !== 'kepala_bagian' && typeof wfhGroup === 'string' && ['A', 'B'].includes(wfhGroup.trim().toUpperCase())
+      ? wfhGroup.trim().toUpperCase()
+      : null;
+
   const result = {
     name: name.trim(),
     nip,
     role,
     departmentId,
     subdepartmentId: role === 'kepala_bagian' ? null : subdepartmentId,
+    wfhGroup: cleanGroup,
   };
   if (cleanPosition !== null) {
     result.positionLabel = cleanPosition;

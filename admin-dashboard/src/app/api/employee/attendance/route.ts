@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { scryptSync, timingSafeEqual } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminAuth, adminDb } from '@/lib/firebase-admin';
-import { resolveSubdepartmentSlug, resolveUnitDisplay } from '@/lib/constants';
+import { resolveEmployeeWfhDays, resolveUnitDisplay } from '@/lib/constants';
 import { DEFAULT_WORK_HOURS } from '@/lib/attendance-policy';
 
 const WITA_OFFSET_MS = 8 * 60 * 60 * 1000;
@@ -113,25 +113,38 @@ export async function POST(req: NextRequest) {
 
     const nowDate = new Date();
     const wita = toWitaParts(nowDate);
-    if (wita.weekday === 0 || wita.weekday === 6) {
-      return NextResponse.json(
-        { success: false, message: 'Presensi tidak tersedia pada hari libur akhir pekan.' },
-        { status: 400 }
-      );
-    }
+    const isWeekend = wita.weekday === 0 || wita.weekday === 6;
 
     const settingsSnap = await adminDb.doc('settings/general').get();
     const settings = settingsSnap.exists ? settingsSnap.data() || {} : {};
     const holidays = Array.isArray(settings.holidays) ? settings.holidays : [];
     const holidayToday = holidays.find((h: { date?: string }) => h && h.date === wita.dateKey);
-    if (holidayToday) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: `Presensi dinonaktifkan pada hari libur: ${holidayToday.name || wita.dateKey}.`,
-        },
-        { status: 400 }
-      );
+
+    const tahapanWorkdays = Array.isArray(settings.tahapanWorkdays) ? settings.tahapanWorkdays : [];
+    const tahapanToday = tahapanWorkdays.find(
+      (t: { date?: string; mode?: string }) => t && t.date === wita.dateKey
+    );
+    const tahapanActive = settings.tahapanActive === true;
+    const tahapanDefaultMode: 'WFO' | 'WFH' =
+      settings.tahapanDefaultMode === 'WFH' ? 'WFH' : 'WFO';
+    const tahapanOverrideWfh = settings.tahapanOverrideWfh === true;
+
+    if (!tahapanToday && !tahapanActive) {
+      if (isWeekend) {
+        return NextResponse.json(
+          { success: false, message: 'Presensi tidak tersedia pada hari libur akhir pekan.' },
+          { status: 400 }
+        );
+      }
+      if (holidayToday) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Presensi dinonaktifkan pada hari libur: ${holidayToday.name || wita.dateKey}.`,
+          },
+          { status: 400 }
+        );
+      }
     }
 
     if (authMethod === 'pin') {
@@ -156,10 +169,22 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const slug = resolveSubdepartmentSlug(profile.subdepartmentId);
     const wfhSchedule = (settings.wfhSchedule as Record<string, string[]>) || {};
-    const wfhToday = Boolean(slug && Array.isArray(wfhSchedule[slug]) && wfhSchedule[slug].includes(wita.dayName));
-    const mode = wfhToday ? 'WFH' : 'WFO';
+    let mode: 'WFO' | 'WFH';
+    if (tahapanToday) {
+      mode = tahapanToday.mode === 'WFH' ? 'WFH' : 'WFO';
+    } else if (isWeekend || holidayToday) {
+      mode = tahapanDefaultMode;
+    } else if (tahapanActive && tahapanOverrideWfh) {
+      mode = 'WFO';
+    } else {
+      const allowedWfhDays = resolveEmployeeWfhDays(
+        profile.subdepartmentId,
+        profile.wfhGroup,
+        wfhSchedule
+      );
+      mode = allowedWfhDays.includes(wita.dayName) ? 'WFH' : 'WFO';
+    }
 
     const lat = typeof body.latitude === 'number' ? body.latitude : null;
     const lng = typeof body.longitude === 'number' ? body.longitude : null;

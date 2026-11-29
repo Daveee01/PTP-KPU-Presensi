@@ -1,4 +1,11 @@
-import type { Attendance, Employee, HolidayItem, LeaveRequest, WorkHoursPolicy } from '../types';
+import type {
+  Attendance,
+  Employee,
+  HolidayItem,
+  LeaveRequest,
+  TahapanWorkdayItem,
+  WorkHoursPolicy,
+} from '../types';
 
 export const WITA_OFFSET_MS = 8 * 60 * 60 * 1000;
 
@@ -22,6 +29,7 @@ export interface WitaParts {
   weekday: number; // 0=Sun..6=Sat
   dateKey: string; // YYYY-MM-DD
   timeLabel: string; // HH:mm
+  timeWithSecondsLabel: string; // HH:mm:ss
 }
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -50,6 +58,7 @@ export function parseToWitaParts(input: string | Date): WitaParts {
       weekday: shifted.getUTCDay(),
       dateKey: `${year}-${pad2(month)}-${pad2(day)}`,
       timeLabel: `${pad2(hour)}:${pad2(minute)}`,
+      timeWithSecondsLabel: `${pad2(hour)}:${pad2(minute)}:${pad2(second)}`,
     };
   }
 
@@ -268,15 +277,21 @@ export function getElapsedWorkdaysInMonth(
   year: number,
   month: number,
   holidays: HolidayItem[],
-  cutoffDateKey: string
+  cutoffDateKey: string,
+  tahapanWorkdays: TahapanWorkdayItem[] = []
 ): string[] {
   const holidaySet = new Set(holidays.map((h) => h.date));
+  const tahapanSet = new Set(tahapanWorkdays.map((t) => t.date));
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const result: string[] = [];
 
   for (let d = 1; d <= daysInMonth; d++) {
     const key = `${year}-${pad2(month)}-${pad2(d)}`;
     if (key > cutoffDateKey) break;
+    if (tahapanSet.has(key)) {
+      result.push(key);
+      continue;
+    }
     const weekday = new Date(Date.UTC(year, month - 1, d)).getUTCDay();
     if (weekday === 0 || weekday === 6) continue;
     if (holidaySet.has(key)) continue;
@@ -310,6 +325,7 @@ export function calculateEmployeeMonthlyTukin(params: {
   records: Attendance[];
   requests: LeaveRequest[];
   holidays: HolidayItem[];
+  tahapanWorkdays?: TahapanWorkdayItem[];
   workHours?: WorkHoursPolicy;
   year: number;
   month: number; // 1-12
@@ -322,6 +338,7 @@ export function calculateEmployeeMonthlyTukin(params: {
     records,
     requests,
     holidays,
+    tahapanWorkdays = [],
     workHours = DEFAULT_WORK_HOURS,
     year,
     month,
@@ -337,7 +354,7 @@ export function calculateEmployeeMonthlyTukin(params: {
   const maxAttendancePortion = Math.round(baseTukin * 0.4);
   const performancePortion = Math.round(baseTukin * 0.6 * (Math.min(100, Math.max(0, skpPercent)) / 100));
 
-  const workdays = getElapsedWorkdaysInMonth(year, month, holidays, todayWitaKey);
+  const workdays = getElapsedWorkdaysInMonth(year, month, holidays, todayWitaKey, tahapanWorkdays);
   const workdaySet = new Set(workdays);
   const monthPrefix = `${year}-${pad2(month)}-`;
 

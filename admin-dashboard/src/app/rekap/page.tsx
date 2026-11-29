@@ -52,6 +52,9 @@ interface UnifiedRow {
   tanggalLabel: string;
   masukLabel: string;
   pulangLabel: string;
+  masukCsvLabel: string;
+  pulangCsvLabel: string;
+  durasiLabel: string;
   lateMinutes: number;
   earlyLeaveMinutes: number;
   status: string;
@@ -185,6 +188,21 @@ export default function RekapPage() {
             ? 'Belum Absen Pulang'
             : timing.status;
 
+        const workedMins =
+          typeof rec.workedMinutes === 'number' && rec.workedMinutes > 0
+            ? rec.workedMinutes
+            : timing.exitedParts
+            ? Math.max(
+                0,
+                Math.floor(
+                  (new Date(rec.exited!).getTime() - new Date(rec.entered).getTime()) / 60000
+                )
+              )
+            : 0;
+        const durasiLabel = timing.exitedParts
+          ? `${Math.floor(workedMins / 60)}j ${workedMins % 60}m`
+          : '-';
+
         rows.push({
           key: `rec-${rec.id || rec.nip || rec.name}-${idx}`,
           record: rec,
@@ -200,6 +218,13 @@ export default function RekapPage() {
             : timing.isMissedCheckOut
             ? 'Tidak absen pulang'
             : 'Belum pulang',
+          masukCsvLabel: `${timing.enteredParts.timeWithSecondsLabel} WITA`,
+          pulangCsvLabel: timing.exitedParts
+            ? `${timing.exitedParts.timeWithSecondsLabel} WITA`
+            : timing.isMissedCheckOut
+            ? 'Tidak Absen Pulang'
+            : 'Belum Pulang',
+          durasiLabel,
           lateMinutes: timing.lateMinutes,
           earlyLeaveMinutes: timing.earlyLeaveMinutes,
           status: displayStatus,
@@ -248,6 +273,9 @@ export default function RekapPage() {
               tanggalLabel: formatWitaDateLabel(targetCheckDate),
               masukLabel: '—',
               pulangLabel: '—',
+              masukCsvLabel: '-',
+              pulangCsvLabel: '-',
+              durasiLabel: '-',
               lateMinutes: 0,
               earlyLeaveMinutes: 0,
               status: 'Belum / Tidak Absen',
@@ -296,6 +324,11 @@ export default function RekapPage() {
     }
 
     const escapeCsv = (val: string) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const excelText = (val: string) => {
+      const clean = String(val ?? '').replace(/"/g, '');
+      return clean && clean !== '-' ? `="${clean}"` : '"-"';
+    };
+
     const headers = [
       'No',
       'Nama Lengkap',
@@ -303,31 +336,33 @@ export default function RekapPage() {
       'Unit / Jabatan',
       'Mode',
       'Tanggal (WITA)',
-      'Masuk (WITA)',
-      'Pulang (WITA)',
+      'Jam Masuk (WITA)',
+      'Jam Keluar (WITA)',
+      'Durasi Kerja',
       'Telat (Menit)',
       'Pulang Cepat (Menit)',
       'Status',
     ];
     const csvRows = unifiedRows.map((row, idx) =>
       [
-        String(idx + 1),
-        row.name,
-        row.nip ? `="${row.nip}"` : '',
-        row.division,
-        row.mode,
-        row.dateKey,
-        row.masukLabel,
-        row.pulangLabel,
-        String(row.lateMinutes),
-        String(row.earlyLeaveMinutes),
-        row.status,
-      ]
-        .map(escapeCsv)
-        .join(',')
+        escapeCsv(String(idx + 1)),
+        escapeCsv(row.name),
+        excelText(row.nip),
+        escapeCsv(row.division),
+        escapeCsv(row.mode),
+        excelText(row.dateKey),
+        escapeCsv(row.masukCsvLabel),
+        escapeCsv(row.pulangCsvLabel),
+        escapeCsv(row.durasiLabel),
+        escapeCsv(String(row.lateMinutes)),
+        escapeCsv(String(row.earlyLeaveMinutes)),
+        escapeCsv(row.status),
+      ].join(',')
     );
 
-    const csvContent = '\uFEFF' + [headers.map(escapeCsv).join(','), ...csvRows].join('\r\n');
+    // `sep=,` without leading BOM instructs Excel on both Indonesian (;) and English (,) locales
+    // to split every column cleanly so NIP, Tanggal, Jam Masuk, and Jam Keluar are always visible.
+    const csvContent = ['sep=,', headers.map(escapeCsv).join(','), ...csvRows].join('\r\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

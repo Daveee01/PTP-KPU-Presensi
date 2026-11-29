@@ -46,6 +46,10 @@ class AppStore extends ChangeNotifier {
   };
   WorkHoursConfig workHours = const WorkHoursConfig();
   List<Map<String, String>> holidays = [];
+  bool tahapanActive = false;
+  String tahapanDefaultMode = 'WFO'; // 'WFO' | 'WFH'
+  bool tahapanOverrideWfh = false;
+  List<Map<String, String>> tahapanWorkdays = []; // {date, name, mode}
 
   static Future<AppStore> connect(
     SharedPreferences prefs,
@@ -57,11 +61,61 @@ class AppStore extends ChangeNotifier {
     return store;
   }
 
-  bool isWfhForDay(DateTime day) {
+  Map<String, String>? tahapanWorkdayFor(DateTime day) {
+    final key = dayKey(day);
+    for (final item in tahapanWorkdays) {
+      if (item['date'] == key) return item;
+    }
+    return null;
+  }
+
+  bool isAttendanceOpenForDay(DateTime day) {
+    if (tahapanWorkdayFor(day) != null) return true;
+    if (tahapanActive) return true;
     if (day.weekday > 5) return false;
+    if (holidayNameFor(day) != null) return false;
+    return true;
+  }
+
+  String? tahapanBannerFor(DateTime day) {
+    final specific = tahapanWorkdayFor(day);
+    if (specific != null) {
+      final name = specific['name']?.trim();
+      return (name != null && name.isNotEmpty)
+          ? 'Hari Kerja Tahapan: $name'
+          : 'Hari Kerja Tahapan Aktif';
+    }
+    if (tahapanActive) {
+      final holiday = holidayNameFor(day);
+      if (holiday != null) return 'Mode Tahapan Aktif ($holiday)';
+      if (day.weekday > 5) return 'Mode Tahapan Aktif (Akhir Pekan)';
+    }
+    return null;
+  }
+
+  bool isWfhForDay(DateTime day) {
+    final specificTahapan = tahapanWorkdayFor(day);
+    if (specificTahapan != null) {
+      return specificTahapan['mode'] == 'WFH';
+    }
+    final isOffDay = day.weekday > 5 || holidayNameFor(day) != null;
+    if (isOffDay) {
+      return tahapanActive && tahapanDefaultMode == 'WFH';
+    }
+    if (tahapanActive && tahapanOverrideWfh) {
+      return false;
+    }
     final slug = currentUser?.subdepartmentSlug;
-    if (slug != null && wfhSchedule.containsKey(slug)) {
-      return WorkPolicy.isWfhForSchedule(day, slug, wfhSchedule);
+    final group = currentUser?.wfhGroup;
+    if (slug != null &&
+        (wfhSchedule.containsKey(slug) ||
+            (group != null && wfhSchedule.containsKey('${slug}__$group')))) {
+      return WorkPolicy.isWfhForSchedule(
+        day,
+        slug,
+        wfhSchedule,
+        wfhGroup: group,
+      );
     }
     // Fallback when running offline demo without subdepartment slug
     return !isRemote && WorkPolicy.isWfh(day, fridayWfh);
@@ -69,7 +123,13 @@ class AppStore extends ChangeNotifier {
 
   List<String> get currentUserWfhDays {
     final slug = currentUser?.subdepartmentSlug;
-    if (slug != null && wfhSchedule.containsKey(slug)) {
+    if (slug == null) return const [];
+    final group = currentUser?.wfhGroup;
+    if ((group == 'A' || group == 'B') &&
+        wfhSchedule.containsKey('${slug}__$group')) {
+      return wfhSchedule['${slug}__$group'] ?? const [];
+    }
+    if (wfhSchedule.containsKey(slug)) {
       return wfhSchedule[slug] ?? const [];
     }
     return const [];
@@ -93,6 +153,10 @@ class AppStore extends ChangeNotifier {
     'wfhSchedule': wfhSchedule,
     'workHours': workHours.toJson(),
     'holidays': holidays,
+    'tahapanActive': tahapanActive,
+    'tahapanDefaultMode': tahapanDefaultMode,
+    'tahapanOverrideWfh': tahapanOverrideWfh,
+    'tahapanWorkdays': tahapanWorkdays,
   };
 
   void _apply(Map<String, dynamic> data) {
@@ -131,6 +195,24 @@ class AppStore extends ChangeNotifier {
             (m) => {
               'date': m['date']?.toString() ?? '',
               'name': m['name']?.toString() ?? 'Hari Libur',
+            },
+          )
+          .where((m) => m['date']!.isNotEmpty)
+          .toList();
+    }
+
+    tahapanActive = data['tahapanActive'] == true;
+    tahapanDefaultMode =
+        data['tahapanDefaultMode']?.toString() == 'WFH' ? 'WFH' : 'WFO';
+    tahapanOverrideWfh = data['tahapanOverrideWfh'] == true;
+    if (data['tahapanWorkdays'] is List) {
+      tahapanWorkdays = (data['tahapanWorkdays'] as List)
+          .whereType<Map>()
+          .map(
+            (m) => {
+              'date': m['date']?.toString() ?? '',
+              'name': m['name']?.toString() ?? 'Hari Kerja Tahapan',
+              'mode': m['mode']?.toString() == 'WFH' ? 'WFH' : 'WFO',
             },
           )
           .where((m) => m['date']!.isNotEmpty)

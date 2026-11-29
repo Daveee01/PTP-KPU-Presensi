@@ -63,6 +63,13 @@ class EmployeeWorkspaceRepository implements WorkspaceRepository {
           'wfhSchedule': settings['wfhSchedule'],
         if (settings['workHours'] is Map) 'workHours': settings['workHours'],
         if (settings['holidays'] is List) 'holidays': settings['holidays'],
+        'tahapanActive': settings['tahapanActive'] == true,
+        'tahapanDefaultMode': settings['tahapanDefaultMode'] == 'WFH'
+            ? 'WFH'
+            : 'WFO',
+        'tahapanOverrideWfh': settings['tahapanOverrideWfh'] == true,
+        if (settings['tahapanWorkdays'] is List)
+          'tahapanWorkdays': settings['tahapanWorkdays'],
       },
     };
   }

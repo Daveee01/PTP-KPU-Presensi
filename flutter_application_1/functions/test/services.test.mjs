@@ -178,6 +178,16 @@ test('attendance_service enforces WITA server time, holidays, geofence, WFH sche
   assert.equal(isWfhAllowed('Jumat', 'keuangan', { keuangan: ['Selasa', 'Jumat'] }), true);
   assert.equal(isWfhAllowed('Jumat', 'Keuangan', { keuangan: ['Selasa', 'Jumat'] }), true);
   assert.equal(isWfhAllowed('Kamis', 'Keuangan', { keuangan: ['Selasa', 'Jumat'] }), false);
+  // 2-group WFH split inside same subbagian (Kelompok A vs Kelompok B)
+  const splitSchedule = {
+    keuangan: ['Selasa', 'Jumat'],
+    keuangan__A: ['Selasa', 'Kamis'],
+    keuangan__B: ['Rabu', 'Jumat'],
+  };
+  assert.equal(isWfhAllowed('Selasa', 'keuangan', splitSchedule, 'A'), true);
+  assert.equal(isWfhAllowed('Selasa', 'keuangan', splitSchedule, 'B'), false);
+  assert.equal(isWfhAllowed('Rabu', 'keuangan', splitSchedule, 'B'), true);
+  assert.equal(isWfhAllowed('Rabu', 'keuangan', splitSchedule, 'A'), false);
 
   const db = createFakeDb({
     'users/nip_199001012020011001': {
@@ -256,7 +266,7 @@ test('attendance_service enforces WITA server time, holidays, geofence, WFH sche
   assert.equal(outRes.earlyLeaveMinutes, 30);
   assert.equal(outRes.status, 'Terlambat & Pulang Cepat');
 
-  // Holiday blocked (2026-12-25 is Friday)
+  // Holiday blocked (2026-12-25 is Friday) when not a Tahapan workday
   const svcHoliday = createAttendanceService({
     db,
     clock: () => new Date('2026-12-25T00:00:00.000Z'),
@@ -266,6 +276,17 @@ test('attendance_service enforces WITA server time, holidays, geofence, WFH sche
     svcHoliday.recordAttendance({ ...authReq, data: { action: 'check_in', authMethod: 'biometric' } }),
     (e) => e.code === 'failed-precondition'
   );
+
+  // Holiday OPENED as Tahapan WFH day -> check-in allowed WITHOUT GPS/radius restriction!
+  await db.doc('settings/general').update({
+    tahapanWorkdays: [{ date: '2026-12-25', name: 'Tahapan Rekapitulasi Natal', mode: 'WFH' }],
+  });
+  const tahapanWfhRes = await svcHoliday.recordAttendance({
+    ...authReq,
+    data: { action: 'check_in', authMethod: 'biometric', latitude: 1.55, longitude: 124.95, accuracyMeters: 15 },
+  });
+  assert.equal(tahapanWfhRes.mode, 'WFH');
+  assert.equal(tahapanWfhRes.dateKey, '2026-12-25');
 });
 
 test('user_service rejects missing sessionVersion and allows admin deactivation', async () => {

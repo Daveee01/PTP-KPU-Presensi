@@ -20,6 +20,13 @@ export type JobRoleId =
   | 'pramubakti';
 
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
+export type WfhGroup = 'A' | 'B';
+
+export interface TahapanWorkdayItem {
+  date: string; // YYYY-MM-DD
+  name: string;
+  mode: 'WFO' | 'WFH';
+}
 
 export interface Attendance {
   id?: string;
@@ -81,6 +88,7 @@ export interface Employee {
   departmentId: string | null;
   subdepartmentId?: string | null;
   positionLabel?: string;
+  wfhGroup?: WfhGroup | null;
   active: boolean;
   approvalStatus: ApprovalStatus;
   rejectionReason?: string | null;
@@ -116,6 +124,10 @@ export interface WorkspaceData {
   wfhSchedule: WfhSchedule;
   workHours: WorkHoursPolicy;
   holidays: HolidayItem[];
+  tahapanActive: boolean;
+  tahapanDefaultMode: 'WFO' | 'WFH';
+  tahapanOverrideWfh: boolean;
+  tahapanWorkdays: TahapanWorkdayItem[];
   latitude: number | null;
   longitude: number | null;
   radius: number;

@@ -8,6 +8,8 @@ import {
   HolidayItem,
   JobRoleId,
   LeaveRequest,
+  TahapanWorkdayItem,
+  WfhGroup,
   WfhSchedule,
   WorkHoursPolicy,
   WorkspaceData,
@@ -45,6 +47,7 @@ export interface CreateEmployeeInput {
   departmentId: string | null;
   subdepartmentId: string | null;
   positionLabel?: string;
+  wfhGroup?: WfhGroup | null;
   password?: string;
 }
 
@@ -78,6 +81,10 @@ interface WorkspaceContextType {
     wfhSchedule: WfhSchedule;
     workHours: WorkHoursPolicy;
     holidays: HolidayItem[];
+    tahapanActive: boolean;
+    tahapanDefaultMode: 'WFO' | 'WFH';
+    tahapanOverrideWfh: boolean;
+    tahapanWorkdays: TahapanWorkdayItem[];
   }) => Promise<ActionResult>;
   refresh: () => Promise<void>;
 }
@@ -162,6 +169,7 @@ function mapUserDoc(id: string, d: Record<string, unknown>): Employee {
     departmentId: noUnit ? null : rawDept,
     subdepartmentId: noUnit || role === 'kepala_bagian' ? null : subdepartmentId,
     positionLabel,
+    wfhGroup: d.wfhGroup === 'A' || d.wfhGroup === 'B' ? d.wfhGroup : null,
     active: d.active !== false,
     approvalStatus,
     rejectionReason: typeof d.rejectionReason === 'string' ? d.rejectionReason : null,
@@ -326,6 +334,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
             wfhSchedule: (s.wfhSchedule as WfhSchedule) || INITIAL_DATA.wfhSchedule,
             workHours: { ...DEFAULT_WORK_HOURS, ...(s.workHours || {}) },
             holidays: Array.isArray(s.holidays) ? (s.holidays as HolidayItem[]) : INITIAL_DATA.holidays,
+            tahapanActive: s.tahapanActive === true,
+            tahapanDefaultMode: s.tahapanDefaultMode === 'WFH' ? 'WFH' : 'WFO',
+            tahapanOverrideWfh: s.tahapanOverrideWfh === true,
+            tahapanWorkdays: Array.isArray(s.tahapanWorkdays)
+              ? (s.tahapanWorkdays as TahapanWorkdayItem[])
+              : [],
           }));
         }
         setSyncError(null);
@@ -372,6 +386,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         wfhSchedule: (s.wfhSchedule as WfhSchedule) || INITIAL_DATA.wfhSchedule,
         workHours: { ...DEFAULT_WORK_HOURS, ...(s.workHours || {}) },
         holidays: Array.isArray(s.holidays) ? (s.holidays as HolidayItem[]) : INITIAL_DATA.holidays,
+        tahapanActive: s.tahapanActive === true,
+        tahapanDefaultMode: s.tahapanDefaultMode === 'WFH' ? 'WFH' : 'WFO',
+        tahapanOverrideWfh: s.tahapanOverrideWfh === true,
+        tahapanWorkdays: Array.isArray(s.tahapanWorkdays)
+          ? (s.tahapanWorkdays as TahapanWorkdayItem[])
+          : [],
       });
       setSyncError(null);
       setLastSyncedAt(new Date());
@@ -397,6 +417,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       role: input.role,
       departmentId: normalizedDept,
       subdepartmentId: normalizedSub,
+      wfhGroup: normalizedSub && (input.wfhGroup === 'A' || input.wfhGroup === 'B') ? input.wfhGroup : null,
       positionLabel:
         input.positionLabel?.trim() ||
         resolveUnitDisplay({
@@ -432,6 +453,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         role: input.role,
         departmentId: normalizedDept,
         subdepartmentId: normalizedSub,
+        wfhGroup: normalizedSub && (input.wfhGroup === 'A' || input.wfhGroup === 'B') ? input.wfhGroup : null,
         positionLabel: cleanPos,
       });
     },
@@ -501,23 +523,71 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       wfhSchedule: WfhSchedule;
       workHours: WorkHoursPolicy;
       holidays: HolidayItem[];
+      tahapanActive: boolean;
+      tahapanDefaultMode: 'WFO' | 'WFH';
+      tahapanOverrideWfh: boolean;
+      tahapanWorkdays: TahapanWorkdayItem[];
     }): Promise<ActionResult> => {
       if (!user) return { success: false, message: 'Sesi admin tidak valid.' };
       try {
-        await setDoc(
-          doc(db, 'settings', 'general'),
-          {
-            latitude: settings.latitude,
-            longitude: settings.longitude,
-            radius: settings.radius,
-            wfhSchedule: settings.wfhSchedule,
-            workHours: settings.workHours,
-            holidays: settings.holidays,
-            updatedBy: user.uid,
-            updatedAt: serverTimestamp(),
-          },
-          { merge: true }
-        );
+        const currentUser = auth.currentUser;
+        if (currentUser) {
+          const token = await currentUser.getIdToken();
+          const res = await fetch('/api/admin/settings', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify(settings),
+          });
+          if (res.ok) {
+            const json = (await res.json()) as { success?: boolean; message?: string };
+            if (json.success) {
+              setData((prev) => ({
+                ...prev,
+                latitude: settings.latitude,
+                longitude: settings.longitude,
+                radius: settings.radius,
+                wfhSchedule: { ...settings.wfhSchedule },
+                workHours: { ...settings.workHours },
+                holidays: [...settings.holidays],
+                tahapanActive: settings.tahapanActive,
+                tahapanDefaultMode: settings.tahapanDefaultMode,
+                tahapanOverrideWfh: settings.tahapanOverrideWfh,
+                tahapanWorkdays: [...settings.tahapanWorkdays],
+              }));
+              return { success: true, message: json.message };
+            }
+          }
+        }
+        await setDoc(doc(db, 'settings', 'general'), {
+          latitude: settings.latitude,
+          longitude: settings.longitude,
+          radius: settings.radius,
+          wfhSchedule: settings.wfhSchedule,
+          workHours: settings.workHours,
+          holidays: settings.holidays,
+          tahapanActive: settings.tahapanActive,
+          tahapanDefaultMode: settings.tahapanDefaultMode,
+          tahapanOverrideWfh: settings.tahapanOverrideWfh,
+          tahapanWorkdays: settings.tahapanWorkdays,
+          updatedBy: user.uid,
+          updatedAt: serverTimestamp(),
+        });
+        setData((prev) => ({
+          ...prev,
+          latitude: settings.latitude,
+          longitude: settings.longitude,
+          radius: settings.radius,
+          wfhSchedule: { ...settings.wfhSchedule },
+          workHours: { ...settings.workHours },
+          holidays: [...settings.holidays],
+          tahapanActive: settings.tahapanActive,
+          tahapanDefaultMode: settings.tahapanDefaultMode,
+          tahapanOverrideWfh: settings.tahapanOverrideWfh,
+          tahapanWorkdays: [...settings.tahapanWorkdays],
+        }));
         return { success: true };
       } catch (e) {
         return {

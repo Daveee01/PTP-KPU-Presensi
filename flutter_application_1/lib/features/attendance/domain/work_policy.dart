@@ -50,14 +50,21 @@ class WorkPolicy {
       (day.weekday == DateTime.tuesday || day.weekday == DateTime.friday) &&
       eligible;
 
-  /// Policy-driven check matching Admin Portal `settings/general.wfhSchedule`.
+  /// Policy-driven check matching Admin Portal `settings/general.wfhSchedule`
+  /// with optional 2-group split (`<slug>__A` / `<slug>__B`).
   static bool isWfhForSchedule(
     DateTime day,
     String? subdepartmentSlug,
-    Map<String, List<String>> wfhSchedule,
-  ) {
+    Map<String, List<String>> wfhSchedule, {
+    String? wfhGroup,
+  }) {
     if (day.weekday > 5 || subdepartmentSlug == null) return false;
-    final allowedDays = wfhSchedule[subdepartmentSlug];
+    final cleanGroup = (wfhGroup == 'A' || wfhGroup == 'B') ? wfhGroup : null;
+    final groupKey = cleanGroup != null ? '${subdepartmentSlug}__$cleanGroup' : null;
+    final allowedDays =
+        (groupKey != null && wfhSchedule.containsKey(groupKey))
+        ? wfhSchedule[groupKey]
+        : wfhSchedule[subdepartmentSlug];
     if (allowedDays == null || allowedDays.isEmpty) return false;
     return allowedDays.contains(witaDayName(day));
   }

@@ -5,6 +5,7 @@ class UserProfile {
   final String? departmentId;
   final String? subdepartmentId;
   final String? positionLabel;
+  final String? wfhGroup; // 'A' | 'B' | null (default subbagian)
   final JobRole role;
   final bool isAdmin, active, mustChangePassword, hasPin, isOnline;
   final String approvalStatus; // 'approved' | 'pending' | 'rejected'
@@ -18,6 +19,7 @@ class UserProfile {
     this.departmentId,
     this.subdepartmentId,
     this.positionLabel,
+    this.wfhGroup,
     this.isAdmin = false,
     this.active = true,
     this.mustChangePassword = true,
@@ -52,6 +54,12 @@ class UserProfile {
         ? rawApproval!
         : 'approved';
 
+    final rawGroup = data['wfhGroup']?.toString().trim().toUpperCase();
+    final parsedGroup =
+        (parsedRole.requiresSubdepartment && (rawGroup == 'A' || rawGroup == 'B'))
+        ? rawGroup
+        : null;
+
     return UserProfile(
       uid: data['uid']?.toString() ?? '',
       nip: data['nip']?.toString() ?? '',
@@ -64,6 +72,7 @@ class UserProfile {
           ? subdeptRaw.trim()
           : null,
       positionLabel: data['positionLabel']?.toString(),
+      wfhGroup: parsedGroup,
       isAdmin: data['isAdmin'] == true,
       active: data['active'] == true,
       mustChangePassword: data['mustChangePassword'] == true,
@@ -142,6 +151,7 @@ class UserProfile {
     bool? hasPin,
     bool? mustChangePassword,
     String? name,
+    String? wfhGroup,
     bool? active,
     bool? isOnline,
     String? approvalStatus,
@@ -154,6 +164,7 @@ class UserProfile {
     departmentId: departmentId,
     subdepartmentId: subdepartmentId,
     positionLabel: positionLabel,
+    wfhGroup: wfhGroup ?? this.wfhGroup,
     isAdmin: isAdmin,
     active: active ?? this.active,
     mustChangePassword: mustChangePassword ?? this.mustChangePassword,

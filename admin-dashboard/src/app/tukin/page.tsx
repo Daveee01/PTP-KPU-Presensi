@@ -80,6 +80,7 @@ export default function TukinPage() {
           records: data.records,
           requests: data.requests,
           holidays: data.holidays,
+          tahapanWorkdays: data.tahapanWorkdays,
           workHours: data.workHours,
           year: activeOption.year,
           month: activeOption.month,
@@ -93,6 +94,7 @@ export default function TukinPage() {
     data.records,
     data.requests,
     data.holidays,
+    data.tahapanWorkdays,
     data.workHours,
     searchTerm,
     activeOption,
@@ -116,6 +118,10 @@ export default function TukinPage() {
     }
 
     const escapeCsv = (val: string) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const excelText = (val: string) => {
+      const clean = String(val ?? '').replace(/"/g, '');
+      return clean ? `="${clean}"` : '"-"';
+    };
     const headers = [
       'No',
       'Nama Pegawai',
@@ -140,36 +146,36 @@ export default function TukinPage() {
 
     const rows = breakdowns.map((b, idx) =>
       [
-        String(idx + 1),
-        b.employee.name,
-        b.employee.nip ? `="${b.employee.nip}"` : '',
-        resolveUnitDisplay({
-          departmentId: b.employee.departmentId,
-          subdepartmentId: b.employee.subdepartmentId,
-          positionLabel: b.employee.positionLabel,
-          role: b.employee.role,
-        }),
-        b.jabatan.kelasLabel,
-        String(b.jabatan.nilaiJabatan),
-        String(b.indeks),
-        String(b.baseTukin),
-        String(b.presentDays),
-        String(b.approvedLeaveDays),
-        String(b.alphaDays),
-        String(b.lateDays),
-        String(b.earlyLeaveDays),
-        String(b.missedCheckOutDays),
-        String(b.deductionPercent),
-        String(b.deductionAmount),
-        String(b.attendancePortion),
-        String(b.performancePortion),
-        String(b.totalReceived),
-      ]
-        .map(escapeCsv)
-        .join(',')
+        escapeCsv(String(idx + 1)),
+        escapeCsv(b.employee.name),
+        excelText(b.employee.nip),
+        escapeCsv(
+          resolveUnitDisplay({
+            departmentId: b.employee.departmentId,
+            subdepartmentId: b.employee.subdepartmentId,
+            positionLabel: b.employee.positionLabel,
+            role: b.employee.role,
+          })
+        ),
+        escapeCsv(b.jabatan.kelasLabel),
+        escapeCsv(String(b.jabatan.nilaiJabatan)),
+        escapeCsv(String(b.indeks)),
+        escapeCsv(String(b.baseTukin)),
+        escapeCsv(String(b.presentDays)),
+        escapeCsv(String(b.approvedLeaveDays)),
+        escapeCsv(String(b.alphaDays)),
+        escapeCsv(String(b.lateDays)),
+        escapeCsv(String(b.earlyLeaveDays)),
+        escapeCsv(String(b.missedCheckOutDays)),
+        escapeCsv(String(b.deductionPercent)),
+        escapeCsv(String(b.deductionAmount)),
+        escapeCsv(String(b.attendancePortion)),
+        escapeCsv(String(b.performancePortion)),
+        escapeCsv(String(b.totalReceived)),
+      ].join(',')
     );
 
-    const csvContent = '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows].join('\r\n');
+    const csvContent = ['sep=,', headers.map(escapeCsv).join(','), ...rows].join('\r\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

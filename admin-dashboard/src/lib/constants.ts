@@ -34,16 +34,16 @@ export const ROLES: ReadonlyArray<{
   requiresDepartment: boolean;
   requiresSubdepartment: boolean;
 }> = [
-  { id: 'ketua_kpu', label: 'Ketua KPU', requiresDepartment: false, requiresSubdepartment: false },
-  { id: 'sekretaris', label: 'Sekretaris', requiresDepartment: false, requiresSubdepartment: false },
-  { id: 'kepala_divisi', label: 'Kepala Divisi', requiresDepartment: false, requiresSubdepartment: false },
-  { id: 'kepala_bagian', label: 'Kepala Bagian', requiresDepartment: true, requiresSubdepartment: false },
-  { id: 'kepala_sub_bagian', label: 'Kepala Subbagian', requiresDepartment: true, requiresSubdepartment: true },
-  { id: 'jabatan_fungsional', label: 'Jabatan Fungsional', requiresDepartment: false, requiresSubdepartment: false },
-  { id: 'staff', label: 'Staf Pelaksana', requiresDepartment: true, requiresSubdepartment: true },
-  { id: 'jagat_saksana', label: 'Jagat Saksana', requiresDepartment: false, requiresSubdepartment: false },
-  { id: 'pramubakti', label: 'Pramubakti', requiresDepartment: false, requiresSubdepartment: false },
-];
+    { id: 'ketua_kpu', label: 'Ketua KPU', requiresDepartment: false, requiresSubdepartment: false },
+    { id: 'sekretaris', label: 'Sekretaris', requiresDepartment: false, requiresSubdepartment: false },
+    { id: 'kepala_divisi', label: 'Kepala Divisi', requiresDepartment: false, requiresSubdepartment: false },
+    { id: 'kepala_bagian', label: 'Kepala Bagian', requiresDepartment: true, requiresSubdepartment: false },
+    { id: 'kepala_sub_bagian', label: 'Kepala Subbagian', requiresDepartment: true, requiresSubdepartment: true },
+    { id: 'jabatan_fungsional', label: 'Jabatan Fungsional', requiresDepartment: false, requiresSubdepartment: false },
+    { id: 'staff', label: 'Staf Pelaksana', requiresDepartment: true, requiresSubdepartment: true },
+    { id: 'jagat_saksana', label: 'Jagat Saksana', requiresDepartment: false, requiresSubdepartment: false },
+    { id: 'pramubakti', label: 'Pramubakti', requiresDepartment: false, requiresSubdepartment: false },
+  ];
 
 export const NO_UNIT_ROLES: ReadonlySet<JobRoleId> = new Set([
   'ketua_kpu',
@@ -195,6 +195,43 @@ export function resolveSubdepartmentSlug(subdepartmentId?: string | null): strin
   return null;
 }
 
+export function sortWfhDays(days?: string[] | null): string[] {
+  if (!Array.isArray(days)) return [];
+  const set = new Set(days);
+  return WFH_DAYS.filter((d) => set.has(d));
+}
+
+export function isSubdeptSplitWfh(
+  subdepartmentId: string | null | undefined,
+  wfhSchedule: Record<string, string[]>
+): boolean {
+  const slug = resolveSubdepartmentSlug(subdepartmentId);
+  if (!slug || !wfhSchedule) return false;
+  return Array.isArray(wfhSchedule[`${slug}__A`]) || Array.isArray(wfhSchedule[`${slug}__B`]);
+}
+
+export function formatWfhDays(days?: string[] | null): string {
+  const ordered = sortWfhDays(days);
+  return ordered.length > 0 ? ordered.join(', ') : 'WFO semua hari';
+}
+
+export function resolveEmployeeWfhDays(
+  subdepartmentId: string | null | undefined,
+  wfhGroup: string | null | undefined,
+  wfhSchedule: Record<string, string[]>
+): string[] {
+  const slug = resolveSubdepartmentSlug(subdepartmentId);
+  if (!slug || !wfhSchedule) return [];
+  const cleanGroup = wfhGroup === 'A' || wfhGroup === 'B' ? wfhGroup : null;
+  if (cleanGroup) {
+    const groupKey = `${slug}__${cleanGroup}`;
+    if (Array.isArray(wfhSchedule[groupKey])) {
+      return sortWfhDays(wfhSchedule[groupKey]);
+    }
+  }
+  return sortWfhDays(wfhSchedule[slug]);
+}
+
 export const INITIAL_DATA: WorkspaceData = {
   records: [],
   requests: [],
@@ -209,6 +246,10 @@ export const INITIAL_DATA: WorkspaceData = {
   },
   workHours: DEFAULT_WORK_HOURS,
   holidays: DEFAULT_HOLIDAYS,
+  tahapanActive: false,
+  tahapanDefaultMode: 'WFO',
+  tahapanOverrideWfh: false,
+  tahapanWorkdays: [],
   latitude: 1.4748,
   longitude: 124.8421,
   radius: 100,

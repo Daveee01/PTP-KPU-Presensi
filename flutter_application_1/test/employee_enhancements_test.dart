@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_application_1/core/data/app_store.dart';
 import 'package:flutter_application_1/core/theme/app_theme.dart';
+import 'package:flutter_application_1/features/attendance/presentation/widgets/attendance_flow_dialog.dart';
 import 'package:flutter_application_1/features/attendance/presentation/widgets/office_geofence_map.dart';
 import 'package:flutter_application_1/features/leave/domain/leave_quota.dart';
 import 'package:flutter_application_1/features/leave/domain/leave_request.dart';
@@ -235,6 +236,80 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(store.currentUser?.name, 'Pegawai Baru, S.Kom');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('AppStore Tahapan workdays, WFH groups, and radius-free WFH dialog work cleanly', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final store = AppStore(prefs)
+      ..holidays = [
+        {'date': '2026-12-25', 'name': 'Hari Raya Natal'},
+      ]
+      ..wfhSchedule = {
+        'keuangan': ['Selasa', 'Jumat'],
+        'keuangan__A': ['Selasa', 'Kamis'],
+        'keuangan__B': ['Rabu', 'Jumat'],
+      }
+      ..currentUser = const UserProfile(
+        uid: 'u1',
+        nip: '199505152022031001',
+        name: 'Staf Kelompok A',
+        role: JobRole.staff,
+        departmentId: 'keuangan_umum_logistik',
+        subdepartmentId: 'keuangan',
+        wfhGroup: 'A',
+        mustChangePassword: false,
+        hasPin: true,
+      );
+
+    final holiday = DateTime(2026, 12, 25); // Friday holiday
+    final sunday = DateTime(2026, 11, 29);
+    final tuesday = DateTime(2026, 11, 24);
+    final wednesday = DateTime(2026, 11, 25);
+
+    // Normal mode: holiday & Sunday closed; Group A is WFH on Tuesday, WFO on Wednesday
+    expect(store.isAttendanceOpenForDay(holiday), isFalse);
+    expect(store.isAttendanceOpenForDay(sunday), isFalse);
+    expect(store.isWfhForDay(tuesday), isTrue);
+    expect(store.isWfhForDay(wednesday), isFalse);
+
+    // Explicit Tahapan workday on holiday with WFH mode opens attendance without radius
+    store.tahapanWorkdays = [
+      {'date': '2026-12-25', 'name': 'Tahapan Rekapitulasi', 'mode': 'WFH'},
+    ];
+    expect(store.isAttendanceOpenForDay(holiday), isTrue);
+    expect(store.isWfhForDay(holiday), isTrue);
+    expect(store.tahapanBannerFor(holiday), contains('Tahapan Rekapitulasi'));
+
+    // Global Tahapan mode opens Sunday with configured default mode
+    store.tahapanActive = true;
+    store.tahapanDefaultMode = 'WFO';
+    expect(store.isAttendanceOpenForDay(sunday), isTrue);
+    expect(store.isWfhForDay(sunday), isFalse);
+
+    // WFH attendance dialog skips radius check and displays radius-disabled banner
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: AttendanceFlowDialog(
+            store: store,
+            isCheckOut: false,
+            isWfh: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Validasi radius kantor dinonaktifkan'), findsOneWidget);
+    expect(find.text('Verifikasi Identitas'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
