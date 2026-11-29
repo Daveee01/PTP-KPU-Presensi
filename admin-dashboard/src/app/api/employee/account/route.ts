@@ -163,6 +163,31 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, hasPin: true });
     }
 
+    if (action === 'changeName') {
+      const { uid, profile, ref } = await verifyEmployeeCaller(req, { requireReady: true });
+      const newName = typeof body.newName === 'string' ? body.newName.trim() : '';
+      if (newName.length < 2 || newName.length > 150) {
+        return NextResponse.json(
+          { success: false, message: 'Nama lengkap harus terdiri dari 2–150 karakter.' },
+          { status: 400 }
+        );
+      }
+      if (newName === String(profile.name || '').trim()) {
+        return NextResponse.json(
+          { success: false, message: 'Nama baru harus berbeda dari nama saat ini.' },
+          { status: 400 }
+        );
+      }
+
+      await adminAuth.updateUser(uid, { displayName: newName });
+      await ref.update({
+        name: newName,
+        updatedAt: FieldValue.serverTimestamp(),
+        updatedBy: uid,
+      });
+      return NextResponse.json({ success: true, uid, name: newName });
+    }
+
     if (action === 'changeNip') {
       const { uid, profile, ref } = await verifyEmployeeCaller(req, { requireReady: true });
       const newNip = String(body.newNip || '').trim();

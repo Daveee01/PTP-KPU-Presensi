@@ -125,7 +125,9 @@ class _WorkDurationState extends State<WorkDuration> {
           ),
           const SizedBox(height: 8),
           text(
-            'Waktu istirahat ISHOMA otomatis dikecualikan',
+            (widget.entered ?? now).weekday == DateTime.friday
+                ? 'ISHOMA Jumat (11:30–13:30 WITA) otomatis dikecualikan'
+                : 'Istirahat (12:00–13:00 WITA) otomatis dikecualikan',
             size: 11.5,
             color: muted,
           ),

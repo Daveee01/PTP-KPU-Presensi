@@ -52,7 +52,8 @@ function computeWorkedMinutes(enteredDate: Date, exitedDate: Date): number {
   const isFriday = p.weekday === 5;
   const pauseStartUtc =
     Date.UTC(p.year, p.month - 1, p.day, isFriday ? 11 : 12, isFriday ? 30 : 0) - WITA_OFFSET_MS;
-  const pauseEndUtc = Date.UTC(p.year, p.month - 1, p.day, 13, 0) - WITA_OFFSET_MS;
+  const pauseEndUtc =
+    Date.UTC(p.year, p.month - 1, p.day, 13, isFriday ? 30 : 0) - WITA_OFFSET_MS;
   const overlap = Math.max(0, Math.min(endMs, pauseEndUtc) - Math.max(startMs, pauseStartUtc));
   return Math.max(0, Math.floor((endMs - startMs - overlap) / 60000));
 }

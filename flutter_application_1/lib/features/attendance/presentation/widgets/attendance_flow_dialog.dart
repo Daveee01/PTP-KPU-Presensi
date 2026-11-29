@@ -1,9 +1,7 @@
 import 'dart:async';
-import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:local_auth/local_auth.dart';
 import '../../../../core/data/app_store.dart';
 import '../../../../core/theme/colors.dart';
@@ -13,7 +11,6 @@ import 'office_geofence_map.dart';
 enum _FlowStage {
   detectingLocation,
   locationFailed,
-  selfieCapture,
   authentication,
   authenticatingBiometric,
 }
@@ -28,7 +25,6 @@ class AttendanceFlowResult {
   final bool isMocked;
   final double distance;
   final double radius;
-  final String? selfiePath;
 
   const AttendanceFlowResult({
     required this.verified,
@@ -40,7 +36,6 @@ class AttendanceFlowResult {
     this.isMocked = false,
     required this.distance,
     required this.radius,
-    this.selfiePath,
   });
 }
 
@@ -64,9 +59,7 @@ class _AttendanceFlowDialogState extends State<AttendanceFlowDialog> {
   _FlowStage _stage = _FlowStage.detectingLocation;
   GeolocationVerificationResult? _geoResult;
   final TextEditingController _pinController = TextEditingController();
-  final ImagePicker _picker = ImagePicker();
 
-  XFile? _selfieFile;
   bool _biometricSupported = false;
   String? _errorMsg;
 
@@ -90,7 +83,8 @@ class _AttendanceFlowDialogState extends State<AttendanceFlowDialog> {
     if (!isMobile) return;
     try {
       final auth = LocalAuthentication();
-      final supported = await auth.canCheckBiometrics && await auth.isDeviceSupported();
+      final supported =
+          await auth.canCheckBiometrics && await auth.isDeviceSupported();
       if (mounted) setState(() => _biometricSupported = supported);
     } catch (_) {}
   }
@@ -111,44 +105,8 @@ class _AttendanceFlowDialogState extends State<AttendanceFlowDialog> {
     setState(() {
       _geoResult = result;
       _stage = result.verified
-          ? _FlowStage.selfieCapture
+          ? _FlowStage.authentication
           : _FlowStage.locationFailed;
-    });
-  }
-
-  Future<void> _captureSelfie() async {
-    setState(() => _errorMsg = null);
-    try {
-      final photo = await _picker.pickImage(
-        source: ImageSource.camera,
-        preferredCameraDevice: CameraDevice.front,
-        imageQuality: 70,
-        maxWidth: 960,
-      );
-      if (!mounted) return;
-      if (photo != null) {
-        setState(() => _selfieFile = photo);
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _errorMsg =
-            'Kamera tidak tersedia pada perangkat ini (${e.toString().replaceFirst('Exception: ', '')}).';
-      });
-    }
-  }
-
-  void _proceedToAuth() {
-    final isMobile = !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.android ||
-            defaultTargetPlatform == TargetPlatform.iOS);
-    if (isMobile && _selfieFile == null) {
-      setState(() => _errorMsg = 'Ambil foto selfie terlebih dahulu sebagai bukti kehadiran.');
-      return;
-    }
-    setState(() {
-      _errorMsg = null;
-      _stage = _FlowStage.authentication;
     });
   }
 
@@ -173,7 +131,8 @@ class _AttendanceFlowDialogState extends State<AttendanceFlowDialog> {
       } else {
         setState(() {
           _stage = _FlowStage.authentication;
-          _errorMsg = 'Autentikasi biometrik dibatalkan. Silakan coba lagi atau gunakan PIN.';
+          _errorMsg =
+              'Autentikasi biometrik dibatalkan. Silakan coba lagi atau gunakan PIN.';
         });
       }
     } catch (_) {
@@ -206,23 +165,18 @@ class _AttendanceFlowDialogState extends State<AttendanceFlowDialog> {
         isMocked: _geoResult?.isMocked ?? false,
         distance: _geoResult?.distance ?? 0,
         radius: _geoResult?.radius ?? widget.store.radius,
-        selfiePath: _selfieFile?.path,
       ),
     );
   }
 
   int get _stepNumber => switch (_stage) {
     _FlowStage.detectingLocation || _FlowStage.locationFailed => 1,
-    _FlowStage.selfieCapture => 2,
-    _FlowStage.authentication || _FlowStage.authenticatingBiometric => 3,
+    _FlowStage.authentication || _FlowStage.authenticatingBiometric => 2,
   };
 
   @override
   Widget build(BuildContext context) {
     final title = widget.isCheckOut ? 'Presensi Keluar' : 'Presensi Masuk';
-    final isMobile = !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.android ||
-            defaultTargetPlatform == TargetPlatform.iOS);
 
     return Dialog(
       backgroundColor: surface,
@@ -253,7 +207,7 @@ class _AttendanceFlowDialogState extends State<AttendanceFlowDialog> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Langkah $_stepNumber dari 3 • ${widget.isWfh ? 'Mode WFH' : 'Mode WFO'}',
+                          'Langkah $_stepNumber dari 2 • ${widget.isWfh ? 'Mode WFH' : 'Mode WFO'}',
                           style: const TextStyle(fontSize: 12, color: muted),
                         ),
                       ],
@@ -268,14 +222,14 @@ class _AttendanceFlowDialogState extends State<AttendanceFlowDialog> {
               ),
               const SizedBox(height: 12),
 
-              // 3-Segment Step Bar
+              // 2-Segment Step Bar
               Row(
-                children: [1, 2, 3].map((idx) {
+                children: [1, 2].map((idx) {
                   final active = _stepNumber >= idx;
                   return Expanded(
                     child: Container(
                       height: 4,
-                      margin: EdgeInsets.only(right: idx < 3 ? 6 : 0),
+                      margin: EdgeInsets.only(right: idx < 2 ? 6 : 0),
                       decoration: BoxDecoration(
                         color: active ? navy : line,
                         borderRadius: BorderRadius.circular(99),
@@ -286,7 +240,7 @@ class _AttendanceFlowDialogState extends State<AttendanceFlowDialog> {
               ),
               const SizedBox(height: 22),
 
-              // STEP 1: LOCATION
+              // STEP 1: LOCATION GEOFENCING
               if (_stage == _FlowStage.detectingLocation) ...[
                 const Center(
                   child: SizedBox(
@@ -299,7 +253,11 @@ class _AttendanceFlowDialogState extends State<AttendanceFlowDialog> {
                 const Text(
                   'Memverifikasi Lokasi GPS...',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: ink),
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: ink,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -319,14 +277,22 @@ class _AttendanceFlowDialogState extends State<AttendanceFlowDialog> {
                       shape: BoxShape.circle,
                       border: Border.all(color: dangerBorder),
                     ),
-                    child: const Icon(Icons.location_off_rounded, color: danger, size: 28),
+                    child: const Icon(
+                      Icons.location_off_rounded,
+                      color: danger,
+                      size: 28,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 14),
                 const Text(
                   'Verifikasi Lokasi Gagal',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: danger),
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: danger,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Container(
@@ -337,17 +303,20 @@ class _AttendanceFlowDialogState extends State<AttendanceFlowDialog> {
                     border: Border.all(color: dangerBorder),
                   ),
                   child: Text(
-                    _geoResult?.errorMessage ?? 'Posisi berada di luar radius geofencing kantor.',
+                    _geoResult?.errorMessage ??
+                        'Posisi berada di luar radius geofencing kantor.',
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 12.5, color: danger),
                   ),
                 ),
-                if (widget.store.latitude != null && widget.store.longitude != null) ...[
+                if (widget.store.latitude != null &&
+                    widget.store.longitude != null) ...[
                   const SizedBox(height: 12),
                   OfficeGeofenceMap(
                     officeLat: widget.store.latitude!,
                     officeLng: widget.store.longitude!,
-                    radiusMeters: widget.store.radius > 0 ? widget.store.radius : 100.0,
+                    radiusMeters:
+                        widget.store.radius > 0 ? widget.store.radius : 100.0,
                     userLat: _geoResult?.latitude,
                     userLng: _geoResult?.longitude,
                     distanceMeters: _geoResult?.distance,
@@ -375,10 +344,13 @@ class _AttendanceFlowDialogState extends State<AttendanceFlowDialog> {
                     ),
                   ],
                 ),
-              ] else if (_stage == _FlowStage.selfieCapture) ...[
-                // Verified location banner
+              ] else ...[
+                // STEP 2: AUTHENTICATION (Biometric + Server-Verified PIN)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
                     color: successBg,
                     borderRadius: BorderRadius.circular(10),
@@ -386,7 +358,11 @@ class _AttendanceFlowDialogState extends State<AttendanceFlowDialog> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.check_circle_rounded, color: success, size: 16),
+                      const Icon(
+                        Icons.check_circle_rounded,
+                        color: success,
+                        size: 16,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -403,78 +379,16 @@ class _AttendanceFlowDialogState extends State<AttendanceFlowDialog> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
 
-                // Selfie Preview / Prompt
-                Center(
-                  child: Container(
-                    width: 148,
-                    height: 148,
-                    decoration: BoxDecoration(
-                      color: surfaceMuted,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: _selfieFile != null ? success : line,
-                        width: 2.5,
-                      ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: _selfieFile != null && !kIsWeb
-                        ? Image.file(File(_selfieFile!.path), fit: BoxFit.cover)
-                        : Icon(
-                            _selfieFile != null
-                                ? Icons.check_circle_rounded
-                                : Icons.face_retouching_natural_rounded,
-                            size: 56,
-                            color: _selfieFile != null ? success : muted,
-                          ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  _selfieFile != null ? 'Foto Selfie Siap' : 'Ambil Foto Selfie Wajah',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: ink),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Pastikan wajah terlihat jelas dengan pencahayaan cukup sebagai bukti kehadiran.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12.5, color: muted),
-                ),
-
-                if (_errorMsg != null) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    _errorMsg!,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 12, color: danger, fontWeight: FontWeight.w600),
-                  ),
-                ],
-
-                const SizedBox(height: 18),
-                OutlinedButton.icon(
-                  onPressed: _captureSelfie,
-                  icon: const Icon(Icons.camera_alt_outlined, size: 18),
-                  label: Text(_selfieFile != null ? 'Ambil Ulang Selfie' : 'Buka Kamera Depan'),
-                ),
-                const SizedBox(height: 10),
-                FilledButton(
-                  onPressed: (_selfieFile != null || !isMobile) ? _proceedToAuth : null,
-                  child: Text(
-                    _selfieFile != null
-                        ? 'Lanjut ke Verifikasi Identitas'
-                        : isMobile
-                        ? 'Ambil Selfie untuk Melanjutkan'
-                        : 'Lanjut (Tanpa Kamera Desktop)',
-                  ),
-                ),
-              ] else ...[
-                // STEP 3: AUTHENTICATION (Real Biometric on Mobile + Server-Verified PIN)
                 const Text(
                   'Verifikasi Identitas',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: ink),
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: ink,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 const Text(
@@ -491,7 +405,10 @@ class _AttendanceFlowDialogState extends State<AttendanceFlowDialog> {
                         : _authenticateBiometric,
                     borderRadius: BorderRadius.circular(14),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 16,
+                        horizontal: 16,
+                      ),
                       decoration: BoxDecoration(
                         color: canvas,
                         borderRadius: BorderRadius.circular(14),
@@ -565,7 +482,11 @@ class _AttendanceFlowDialogState extends State<AttendanceFlowDialog> {
                   Text(
                     _errorMsg!,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 12, color: danger, fontWeight: FontWeight.w600),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: danger,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ],
 
@@ -574,11 +495,8 @@ class _AttendanceFlowDialogState extends State<AttendanceFlowDialog> {
                   children: [
                     Expanded(
                       child: OutlinedButton(
-                        onPressed: () => setState(() {
-                          _errorMsg = null;
-                          _stage = _FlowStage.selfieCapture;
-                        }),
-                        child: const Text('Kembali'),
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Batal'),
                       ),
                     ),
                     const SizedBox(width: 10),

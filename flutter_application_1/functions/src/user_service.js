@@ -507,6 +507,25 @@ export function createUserService({ auth, db, initialPassword, fieldValue = Fiel
       return { uid, resetPin: true };
     },
 
+    async changeOwnName(request) {
+      const { profile, ref } = await ownProfile(request, { ready: true });
+      const newName = typeof request.data?.newName === 'string' ? request.data.newName.trim() : '';
+      if (newName.length < 2 || newName.length > 150) {
+        throw new HttpsError('invalid-argument', 'Nama lengkap harus terdiri dari 2–150 karakter.');
+      }
+      if (newName === String(profile.name || '').trim()) {
+        throw new HttpsError('invalid-argument', 'Nama baru harus berbeda dari nama saat ini.');
+      }
+      const uid = request.auth.uid;
+      await auth.updateUser(uid, { displayName: newName });
+      await ref.update({
+        name: newName,
+        updatedAt: fieldValue.serverTimestamp(),
+        updatedBy: uid,
+      });
+      return { uid, name: newName };
+    },
+
     async changeOwnNip(request) {
       const { profile, ref } = await ownProfile(request, { ready: true });
       const newNip = typeof request.data?.newNip === 'string' ? request.data.newNip.trim() : '';

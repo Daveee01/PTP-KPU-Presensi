@@ -9,6 +9,9 @@ import 'package:flutter_application_1/features/leave/domain/leave_request.dart';
 import 'package:flutter_application_1/features/leave/presentation/employee_leave_tab.dart';
 import 'package:flutter_application_1/features/leave/presentation/leave_request_dialog.dart';
 import 'package:flutter_application_1/features/profile/presentation/employee_profile_tab.dart';
+import 'package:flutter_application_1/features/profile/presentation/widgets/change_account_dialogs.dart';
+import 'package:flutter_application_1/features/users/domain/organization.dart';
+import 'package:flutter_application_1/features/users/domain/user_profile.dart';
 
 void main() {
   test('AnnualLeaveQuota computes approved, pending, and remaining days per year', () {
@@ -193,6 +196,45 @@ void main() {
 
     expect(find.text('Notifikasi & Pengingat'), findsOneWidget);
     expect(find.text('Uji Notifikasi'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('ChangeNameDialog validates and updates employee name in store cleanly at 390px', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final store = AppStore(prefs)
+      ..currentUser = const UserProfile(
+        uid: 'u1',
+        nip: '199505152022031001',
+        name: 'Pegawai Lama',
+        role: JobRole.staff,
+        departmentId: 'keuangan_umum_logistik',
+        subdepartmentId: 'keuangan',
+        mustChangePassword: false,
+        hasPin: true,
+      );
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: ChangeNameDialog(store: store),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ganti Nama Profil'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField), 'Pegawai Baru, S.Kom');
+    await tester.tap(find.text('Simpan Nama'));
+    await tester.pumpAndSettle();
+
+    expect(store.currentUser?.name, 'Pegawai Baru, S.Kom');
     expect(tester.takeException(), isNull);
   });
 }

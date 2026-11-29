@@ -170,7 +170,7 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
           serverRes.lateMinutes,
           serverRes.earlyLeaveMinutes,
           serverRes.distanceMeters,
-          flowResult.selfiePath,
+          null,
           null,
           flowResult.authMethod,
           serverRes.status,
@@ -208,7 +208,7 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
               WorkPolicy.lateMinutes(stamp, config: store.workHours),
               0,
               flowResult.distance.round(),
-              flowResult.selfiePath,
+              null,
               null,
               flowResult.authMethod,
             );
@@ -632,8 +632,8 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
                   const SizedBox(height: 10),
                   text(
                     isWfh
-                        ? 'Alur WFH: Foto selfie + verifikasi biometrik/PIN dengan waktu server WITA.'
-                        : 'Alur WFO: GPS radius kantor + foto selfie + verifikasi biometrik/PIN.',
+                        ? 'Alur WFH: Verifikasi biometrik/PIN dengan waktu server WITA.'
+                        : 'Alur WFO: Verifikasi GPS radius kantor + biometrik/PIN.',
                     size: 11.5,
                     color: muted,
                     textAlign: TextAlign.center,

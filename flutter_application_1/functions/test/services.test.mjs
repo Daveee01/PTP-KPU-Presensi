@@ -163,7 +163,12 @@ test('attendance_service enforces WITA server time, holidays, geofence, WFH sche
 
   const thuAfternoon = new Date('2026-11-26T08:00:00.000Z'); // 16:00 WITA
   const worked = computeWorkedMinutes(thuMorning, thuAfternoon);
-  assert.equal(worked, 405); // 7h45m - 1h ISHOMA = 6h45m = 405m
+  assert.equal(worked, 405); // 7h45m - 1h istirahat (12:00-13:00) = 6h45m = 405m
+
+  // 2026-11-27 is Friday; 08:00–16:30 WITA minus 2h ISHOMA (11:30–13:30) = 6h30m = 390m
+  const friMorning = new Date('2026-11-27T00:00:00.000Z'); // 08:00 WITA
+  const friAfternoon = new Date('2026-11-27T08:30:00.000Z'); // 16:30 WITA
+  assert.equal(computeWorkedMinutes(friMorning, friAfternoon), 390);
 
   const statusRes = evaluateAttendanceStatus({ enteredDate: thuMorning, exitedDate: thuAfternoon });
   assert.equal(statusRes.lateMinutes, 15);
@@ -393,8 +398,17 @@ test('no-unit roles skip department/subdepartment; register, approve, admin pass
   assert.equal(edited.passwordUpdated, true);
   assert.equal(usersAuth.get(reg.uid).password, 'NewAdminSetPass123');
 
-  // Employee changes own NIP using updated sessionVersion
+  // Employee changes own display name
   const latestSv = db._store.get('users/nip_199501012022011005').sessionVersion;
+  const changedName = await svc.changeOwnName({
+    auth: { uid: reg.uid, token: { sessionVersion: latestSv } },
+    data: { newName: 'Rudi Pramubakti, S.Kom' },
+  });
+  assert.equal(changedName.name, 'Rudi Pramubakti, S.Kom');
+  assert.equal(usersAuth.get(reg.uid).displayName, 'Rudi Pramubakti, S.Kom');
+  assert.equal(db._store.get('users/nip_199501012022011005').name, 'Rudi Pramubakti, S.Kom');
+
+  // Employee changes own NIP using updated sessionVersion
   const changedNip = await svc.changeOwnNip({
     auth: { uid: reg.uid, token: { sessionVersion: latestSv } },
     data: { newNip: '199501012022011099' },

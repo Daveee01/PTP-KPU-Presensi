@@ -94,7 +94,7 @@ class WorkPolicy {
     return max(0, diff);
   }
 
-  /// Target effective working minutes per day (excluding 60m Mon-Thu / 90m Fri ISHOMA).
+  /// Target effective working minutes per day (excluding 60m Mon–Thu / 120m Fri ISHOMA).
   static Duration targetDailyDuration(
     DateTime day, {
     WorkHoursConfig config = const WorkHoursConfig(),
@@ -109,17 +109,24 @@ class WorkPolicy {
     return worked(start, end(day, config: config));
   }
 
-  /// Effective worked duration excluding ISHOMA break (12:00–13:00 Mon–Thu, 11:30–13:00 Fri).
+  /// Effective worked duration excluding ISHOMA break (12:00–13:00 Mon–Thu, 11:30–13:30 Fri).
   static Duration worked(DateTime start, DateTime end) {
     if (end.isBefore(start)) return Duration.zero;
+    final isFriday = start.weekday == DateTime.friday;
     final pauseStart = DateTime(
       start.year,
       start.month,
       start.day,
-      start.weekday == DateTime.friday ? 11 : 12,
-      start.weekday == DateTime.friday ? 30 : 0,
+      isFriday ? 11 : 12,
+      isFriday ? 30 : 0,
     );
-    final pauseEnd = DateTime(start.year, start.month, start.day, 13);
+    final pauseEnd = DateTime(
+      start.year,
+      start.month,
+      start.day,
+      13,
+      isFriday ? 30 : 0,
+    );
     final overlap = max(
       0,
       min(end.millisecondsSinceEpoch, pauseEnd.millisecondsSinceEpoch) -

@@ -20,8 +20,10 @@ class NotificationService {
 
   static const int checkInHourWita = 7;
   static const int checkInMinuteWita = 30;
-  static const int checkOutHourWita = 16;
-  static const int checkOutMinuteWita = 30;
+  static const int checkOutHourMonThuWita = 16;
+  static const int checkOutMinuteMonThuWita = 0;
+  static const int checkOutHourFriWita = 16;
+  static const int checkOutMinuteFriWita = 30;
 
   static const int _checkInBaseId = 100; // 101..105 (Mon..Fri)
   static const int _checkOutBaseId = 200; // 201..205 (Mon..Fri)
@@ -150,6 +152,14 @@ class NotificationService {
     }
 
     for (var weekday = DateTime.monday; weekday <= DateTime.friday; weekday++) {
+      final isFriday = weekday == DateTime.friday;
+      final outHour = isFriday ? checkOutHourFriWita : checkOutHourMonThuWita;
+      final outMinute = isFriday
+          ? checkOutMinuteFriWita
+          : checkOutMinuteMonThuWita;
+      final outLabel =
+          '${outHour.toString().padLeft(2, '0')}:${outMinute.toString().padLeft(2, '0')}';
+
       final checkInTime = _nextInstanceOfWeekdayTime(
         weekday: weekday,
         hour: checkInHourWita,
@@ -157,8 +167,8 @@ class NotificationService {
       );
       final checkOutTime = _nextInstanceOfWeekdayTime(
         weekday: weekday,
-        hour: checkOutHourWita,
-        minute: checkOutMinuteWita,
+        hour: outHour,
+        minute: outMinute,
       );
 
       try {
@@ -166,7 +176,7 @@ class NotificationService {
           id: _checkInBaseId + weekday,
           title: 'Pengingat Presensi Masuk (07:30 WITA)',
           body:
-              'Sebentar lagi jam masuk kerja KPU Sulut. Jangan lupa lakukan presensi masuk tepat waktu.',
+              'Sebentar lagi jam masuk kerja KPU Sulut (08:00 WITA). Jangan lupa lakukan presensi masuk tepat waktu.',
           scheduledDate: checkInTime,
           notificationDetails: reminderDetails,
           androidScheduleMode: scheduleMode,
@@ -176,9 +186,9 @@ class NotificationService {
 
         await _plugin.zonedSchedule(
           id: _checkOutBaseId + weekday,
-          title: 'Pengingat Presensi Pulang (16:30 WITA)',
+          title: 'Pengingat Presensi Pulang ($outLabel WITA)',
           body:
-              'Jangan lupa lakukan absen pulang hari ini! Lupa absen pulang (TAP) memotong Tukin sebesar 1,5%.',
+              'Sudah waktunya pulang kerja ($outLabel WITA). Jangan lupa absen pulang! Lupa absen pulang (TAP) memotong Tukin sebesar 1,5%.',
           scheduledDate: checkOutTime,
           notificationDetails: reminderDetails,
           androidScheduleMode: scheduleMode,
@@ -274,7 +284,7 @@ class NotificationService {
         id: _testNotificationId,
         title: 'Pengingat Presensi Aktif',
         body:
-            'Anda akan menerima pengingat masuk (07:30 WITA), pulang (16:30 WITA), dan status persetujuan izin/cuti.',
+            'Anda akan menerima pengingat masuk (07:30 WITA), pulang (16:00 Sen–Kam / 16:30 Jum), dan status persetujuan izin/cuti.',
         notificationDetails: details,
       );
     } catch (_) {}

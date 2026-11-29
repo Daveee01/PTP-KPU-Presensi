@@ -26,7 +26,6 @@ import {
   ChevronRight,
   X,
   MapPin,
-  Camera,
   ShieldCheck,
   Eye,
 } from 'lucide-react';
@@ -715,50 +714,6 @@ export default function RekapPage() {
                         <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
                         {selectedDetail.record.authMethod || 'Akun Terverifikasi'}
                       </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Selfie Photos */}
-                <div className="space-y-2.5 text-xs">
-                  <h3 className="font-bold text-slate-900 flex items-center gap-1.5">
-                    <Camera className="w-4 h-4 text-[#07142F]" />
-                    Bukti Foto Selfie
-                  </h3>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50">
-                      <p className="px-3 py-1.5 text-[11px] font-semibold text-slate-600 border-b border-slate-200">
-                        Selfie Masuk
-                      </p>
-                      {selectedDetail.record.checkInSelfieUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={selectedDetail.record.checkInSelfieUrl}
-                          alt={`Selfie masuk ${selectedDetail.name}`}
-                          className="w-full h-40 object-cover"
-                        />
-                      ) : (
-                        <div className="h-32 flex items-center justify-center text-slate-400 text-[11px] px-3 text-center">
-                          Tidak ada foto selfie masuk
-                        </div>
-                      )}
-                    </div>
-                    <div className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50">
-                      <p className="px-3 py-1.5 text-[11px] font-semibold text-slate-600 border-b border-slate-200">
-                        Selfie Pulang
-                      </p>
-                      {selectedDetail.record.checkOutSelfieUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={selectedDetail.record.checkOutSelfieUrl}
-                          alt={`Selfie pulang ${selectedDetail.name}`}
-                          className="w-full h-40 object-cover"
-                        />
-                      ) : (
-                        <div className="h-32 flex items-center justify-center text-slate-400 text-[11px] px-3 text-center">
-                          Belum ada foto pulang
-                        </div>
-                      )}
                     </div>
                   </div>
                 </div>

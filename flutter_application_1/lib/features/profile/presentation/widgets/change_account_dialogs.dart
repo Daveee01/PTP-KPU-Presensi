@@ -1,11 +1,256 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import '../../../../core/data/app_store.dart';
 import '../../../../core/firebase/backend_api_client.dart';
 import '../../../../core/ui/components.dart';
 import '../../../users/domain/organization.dart';
+
+class ChangeNameDialog extends StatefulWidget {
+  final AppStore store;
+  const ChangeNameDialog({super.key, required this.store});
+
+  @override
+  State<ChangeNameDialog> createState() => _ChangeNameDialogState();
+}
+
+class _ChangeNameDialogState extends State<ChangeNameDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameController;
+
+  bool _busy = false;
+  String? _errorMessage;
+
+  String get _currentName => widget.store.currentUser?.name.trim() ?? '';
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: _currentName);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy || !_formKey.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final newName = _nameController.text.trim();
+
+      if (widget.store.isRemote) {
+        final firebaseUser = FirebaseAuth.instance.currentUser;
+        if (firebaseUser == null) {
+          throw Exception('Sesi login tidak aktif. Silakan masuk kembali.');
+        }
+
+        var updatedRemotely = false;
+        try {
+          await FirebaseFunctions.instanceFor(region: 'asia-southeast2')
+              .httpsCallable('changeOwnName')
+              .call(<String, dynamic>{'newName': newName});
+          updatedRemotely = true;
+        } on FirebaseFunctionsException catch (e) {
+          final code = e.code.toLowerCase();
+          if (code != 'not-found' &&
+              code != 'unimplemented' &&
+              code != 'unavailable' &&
+              code != 'internal') {
+            rethrow;
+          }
+        }
+
+        if (!updatedRemotely) {
+          try {
+            await BackendApiClient.postJson('/api/employee/account', {
+              'action': 'changeName',
+              'newName': newName,
+            });
+            updatedRemotely = true;
+          } catch (_) {
+            // Fallback to direct Firestore self-update if server route is not yet deployed
+            await FirebaseFirestore.instance
+                .collection('users')
+                .doc(firebaseUser.uid)
+                .update({
+                  'name': newName,
+                  'updatedAt': FieldValue.serverTimestamp(),
+                  'updatedBy': firebaseUser.uid,
+                });
+            updatedRemotely = true;
+          }
+        }
+
+        if (updatedRemotely) {
+          await firebaseUser.updateDisplayName(newName).catchError((_) {});
+          await firebaseUser.reload().catchError((_) {});
+        }
+      }
+
+      if (widget.store.currentUser != null) {
+        widget.store.setCurrentUser(
+          widget.store.currentUser!.copyWith(name: newName),
+        );
+      }
+
+      if (mounted) {
+        Navigator.pop(context, true);
+        showMessage(context, 'Nama profil berhasil diperbarui.');
+      }
+    } on FirebaseFunctionsException catch (e) {
+      if (mounted) {
+        setState(
+          () => _errorMessage = e.message ?? 'Gagal memperbarui nama profil.',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => _errorMessage = e.toString().replaceFirst('Exception: ', ''),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(22),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: surfaceMuted,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.person_outline_rounded,
+                        color: navy,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          text(
+                            'Ganti Nama Profil',
+                            size: 16.5,
+                            weight: FontWeight.w700,
+                          ),
+                          text(
+                            'Perbarui nama lengkap yang tampil di aplikasi & portal',
+                            size: 11.5,
+                            color: muted,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+
+                TextFormField(
+                  controller: _nameController,
+                  enabled: !_busy,
+                  textCapitalization: TextCapitalization.words,
+                  maxLength: 150,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama Lengkap Baru',
+                    hintText: 'Contoh: Budi Santoso, S.Sos',
+                    prefixIcon: Icon(Icons.edit_outlined, size: 19),
+                  ),
+                  validator: (v) {
+                    final clean = v?.trim() ?? '';
+                    if (clean.length < 2) {
+                      return 'Nama lengkap minimal 2 karakter';
+                    }
+                    if (clean.length > 150) {
+                      return 'Nama lengkap maksimal 150 karakter';
+                    }
+                    if (clean == _currentName) {
+                      return 'Nama baru harus berbeda dari nama saat ini';
+                    }
+                    return null;
+                  },
+                ),
+
+                if (_errorMessage != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    _errorMessage!,
+                    style: const TextStyle(
+                      color: danger,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _busy ? null : () => Navigator.pop(context),
+                        child: const Text('Batal'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: _busy ? null : _submit,
+                        child: _busy
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text('Simpan Nama'),
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class ChangeNipDialog extends StatefulWidget {
   final AppStore store;

@@ -28,21 +28,23 @@ void main() {
   });
 
   test('Effective duration excludes only the overlapping ISHOMA interval', () {
+    // Senin–Kamis: 08:00–16:00 minus istirahat 12:00–13:00 (60 menit) = 7 jam
     expect(
       WorkPolicy.worked(DateTime(2026, 9, 24, 8), DateTime(2026, 9, 24, 16)),
       const Duration(hours: 7),
     );
+    // Jumat: 08:00–16:30 minus ISHOMA 11:30–13:30 (120 menit) = 6 jam 30 menit
     expect(
       WorkPolicy.worked(
         DateTime(2026, 9, 25, 8),
         DateTime(2026, 9, 25, 16, 30),
       ),
-      const Duration(hours: 7),
+      const Duration(hours: 6, minutes: 30),
     );
     expect(
       WorkPolicy.worked(
         DateTime(2026, 9, 25, 12),
-        DateTime(2026, 9, 25, 12, 30),
+        DateTime(2026, 9, 25, 13, 30),
       ),
       Duration.zero,
     );
@@ -51,12 +53,16 @@ void main() {
       const Duration(minutes: 30),
     );
     expect(
+      WorkPolicy.worked(DateTime(2026, 9, 25, 13), DateTime(2026, 9, 25, 14)),
+      const Duration(minutes: 30),
+    );
+    expect(
       WorkPolicy.targetDailyDuration(DateTime(2026, 9, 24)),
       const Duration(hours: 7),
     );
     expect(
       WorkPolicy.targetDailyDuration(DateTime(2026, 9, 25)),
-      const Duration(hours: 7),
+      const Duration(hours: 6, minutes: 30),
     );
   });
 

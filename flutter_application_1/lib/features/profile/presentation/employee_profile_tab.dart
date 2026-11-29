@@ -57,6 +57,14 @@ class EmployeeProfileTab extends StatelessWidget {
                   ],
                 ),
               ),
+              IconButton(
+                tooltip: 'Ganti Nama',
+                onPressed: () => showDialog(
+                  context: context,
+                  builder: (_) => ChangeNameDialog(store: store),
+                ),
+                icon: const Icon(Icons.edit_outlined, color: navy, size: 20),
+              ),
             ],
           ),
         ),
@@ -90,6 +98,11 @@ class EmployeeProfileTab extends StatelessWidget {
               _infoRow(
                 'Jam Kerja WITA',
                 '${hhmm(wh.startHour, wh.startMinute)}–${hhmm(wh.endHourMonThu, wh.endMinuteMonThu)} (Sen–Kam) • ${hhmm(wh.startHour, wh.startMinute)}–${hhmm(wh.endHourFri, wh.endMinuteFri)} (Jum)',
+              ),
+              const Divider(height: 20),
+              _infoRow(
+                'Istirahat / ISHOMA',
+                '12:00–13:00 (Sen–Kam) • 11:30–13:30 (Jum)',
               ),
             ],
           ),
@@ -310,7 +323,7 @@ class _NotificationSettingsCardState extends State<_NotificationSettingsCard> {
     showMessage(
       context,
       value
-          ? 'Pengingat presensi (07:30 & 16:30 WITA) dan notifikasi status izin aktif.'
+          ? 'Pengingat presensi (07:30 masuk; 16:00 Sen–Kam & 16:30 Jum pulang) aktif.'
           : 'Pengingat notifikasi dinonaktifkan.',
     );
   }
@@ -389,7 +402,7 @@ class _NotificationSettingsCardState extends State<_NotificationSettingsCard> {
                 ),
                 const SizedBox(height: 3),
                 text(
-                  '• Pengingat Pulang: 16:30 WITA (cegah potongan Tukin 1,5%)',
+                  '• Pengingat Pulang: 16:00 WITA (Sen–Kam) • 16:30 WITA (Jum) — cegah potongan Tukin 1,5%',
                   size: 11.5,
                   color: inkSecondary,
                   weight: FontWeight.w600,

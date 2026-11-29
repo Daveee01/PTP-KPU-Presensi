@@ -90,6 +90,18 @@ service cloud.firestore {
           && d.lastSeenAt == request.time;
       }
 
+      function validOwnNameUpdate() {
+        let d = request.resource.data;
+        let changed = d.diff(resource.data).affectedKeys();
+        return ready()
+          && request.auth.uid == uid
+          && changed.hasOnly(['name', 'updatedAt', 'updatedBy'])
+          && changed.hasAll(['name', 'updatedAt', 'updatedBy'])
+          && d.name is string && d.name.size() >= 2 && d.name.size() <= 150
+          && d.updatedBy == request.auth.uid
+          && d.updatedAt == request.time;
+      }
+
       function validAdminUserUpdate() {
         let d = request.resource.data;
         let changed = d.diff(resource.data).affectedKeys();
@@ -112,7 +124,7 @@ service cloud.firestore {
       allow get: if request.auth != null && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
       allow create: if validSelfRegistration();
-      allow update: if validOwnPresenceUpdate() || validAdminUserUpdate();
+      allow update: if validOwnPresenceUpdate() || validOwnNameUpdate() || validAdminUserUpdate();
       allow delete: if isAdmin()
         && request.auth.uid != uid
         && resource.data.active == false
