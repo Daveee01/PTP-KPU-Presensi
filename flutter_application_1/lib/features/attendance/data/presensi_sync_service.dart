@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -103,6 +105,31 @@ class PresensiSyncService {
     final snap = await _firestore.collection('presensi').doc(docId).get();
     if (!snap.exists || snap.data() == null) return null;
     return Attendance.fromJson(snap.data()!);
+  }
+
+  /// Uploads a photo or PDF supporting document for a leave request to the server API
+  /// and returns its retrievable HTTPS URL.
+  static Future<String> unggahLampiranIzin({
+    required Uint8List bytes,
+    required String fileName,
+    required String mimeType,
+  }) async {
+    final res = await BackendApiClient.postJson(
+      '/api/employee/upload-attachment',
+      {
+        'fileName': fileName,
+        'mimeType': mimeType,
+        'dataBase64': base64Encode(bytes),
+      },
+      timeout: const Duration(seconds: 30),
+    );
+    final url = res['url']?.toString().trim() ?? '';
+    if (url.isEmpty) {
+      throw const StorageException(
+        'Server tidak mengembalikan tautan berkas lampiran.',
+      );
+    }
+    return url;
   }
 
   /// Submits a multi-day leave / correction request directly to shared `requests` collection

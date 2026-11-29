@@ -93,10 +93,17 @@ class DeviceAttendanceService {
         );
       }
 
+      final distance = Geolocator.distanceBetween(
+        position.latitude,
+        position.longitude,
+        store.latitude!,
+        store.longitude!,
+      );
+
       if (position.accuracy > maxAcceptableAccuracyMeters) {
         return GeolocationVerificationResult(
           verified: false,
-          distance: 0,
+          distance: distance,
           radius: targetRadius,
           latitude: position.latitude,
           longitude: position.longitude,
@@ -105,13 +112,6 @@ class DeviceAttendanceService {
               'Sinyal GPS kurang akurat (±${position.accuracy.round()} m). Pindah ke area terbuka lalu coba lagi.',
         );
       }
-
-      final distance = Geolocator.distanceBetween(
-        position.latitude,
-        position.longitude,
-        store.latitude!,
-        store.longitude!,
-      );
 
       if (distance > targetRadius) {
         return GeolocationVerificationResult(

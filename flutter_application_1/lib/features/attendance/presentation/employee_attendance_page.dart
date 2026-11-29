@@ -10,6 +10,7 @@ import '../domain/work_policy.dart';
 import '../services/device_attendance_service.dart';
 import '../../leave/presentation/leave_request_dialog.dart';
 import 'widgets/attendance_flow_dialog.dart';
+import 'widgets/office_geofence_map.dart';
 import 'work_duration.dart';
 
 class EmployeeAttendancePage extends StatefulWidget {
@@ -411,80 +412,100 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
           ),
           const SizedBox(height: 14),
 
-          // Pre-check Geofence Status Strip (WFO only)
+          // Pre-check Geofence Status Strip + Visual Mini Map (WFO only)
           if (!isWfh && !isWeekend && holidayName == null) ...[
             card(
-              Row(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: _geoPreview == null
-                          ? surfaceMuted
-                          : _geoPreview!.verified
-                          ? successBg
-                          : dangerBg,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      _geoPreview == null
-                          ? Icons.my_location_rounded
-                          : _geoPreview!.verified
-                          ? Icons.check_circle_rounded
-                          : Icons.location_off_rounded,
-                      color: _geoPreview == null
-                          ? navy
-                          : _geoPreview!.verified
-                          ? success
-                          : danger,
-                      size: 20,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        text(
-                          _geoPreview == null
-                              ? 'Radius Kantor: ${store.radius.round()} m'
-                              : _geoPreview!.verified
-                              ? 'Di Dalam Radius (${_geoPreview!.distance.round()} m)'
-                              : 'Di Luar Radius Kantor',
-                          size: 13.5,
-                          weight: FontWeight.w700,
+                  Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
                           color: _geoPreview == null
-                              ? ink
+                              ? surfaceMuted
+                              : _geoPreview!.verified
+                              ? successBg
+                              : dangerBg,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          _geoPreview == null
+                              ? Icons.my_location_rounded
+                              : _geoPreview!.verified
+                              ? Icons.check_circle_rounded
+                              : Icons.location_off_rounded,
+                          color: _geoPreview == null
+                              ? navy
                               : _geoPreview!.verified
                               ? success
                               : danger,
+                          size: 20,
                         ),
-                        text(
-                          _geoPreview == null
-                              ? 'Ketuk Cek Lokasi untuk memastikan posisi GPS Anda'
-                              : _geoPreview!.verified
-                              ? 'Siap untuk presensi WFO (akurasi ±${(_geoPreview!.accuracyMeters ?? 0).round()} m)'
-                              : (_geoPreview!.errorMessage ?? 'Pindah lebih dekat ke kantor KPU'),
-                          size: 11.5,
-                          color: muted,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            text(
+                              _geoPreview == null
+                                  ? 'Radius Kantor: ${store.radius.round()} m'
+                                  : _geoPreview!.verified
+                                  ? 'Di Dalam Radius (${_geoPreview!.distance.round()} m)'
+                                  : 'Di Luar Radius Kantor',
+                              size: 13.5,
+                              weight: FontWeight.w700,
+                              color: _geoPreview == null
+                                  ? ink
+                                  : _geoPreview!.verified
+                                  ? success
+                                  : danger,
+                            ),
+                            text(
+                              _geoPreview == null
+                                  ? 'Ketuk Cek untuk melihat posisi GPS Anda pada peta'
+                                  : _geoPreview!.verified
+                                  ? 'Siap untuk presensi WFO (akurasi ±${(_geoPreview!.accuracyMeters ?? 0).round()} m)'
+                                  : (_geoPreview!.errorMessage ??
+                                        'Pindah lebih dekat ke kantor KPU'),
+                              size: 11.5,
+                              color: muted,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: _checkingGeo ? null : _checkGeofencePreview,
+                        child: _checkingGeo
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Text('Cek'),
+                      ),
+                    ],
+                  ),
+                  if (store.latitude != null && store.longitude != null) ...[
+                    const SizedBox(height: 12),
+                    OfficeGeofenceMap(
+                      officeLat: store.latitude!,
+                      officeLng: store.longitude!,
+                      radiusMeters: store.radius > 0 ? store.radius : 100.0,
+                      userLat: _geoPreview?.latitude,
+                      userLng: _geoPreview?.longitude,
+                      distanceMeters: _geoPreview?.distance,
+                      accuracyMeters: _geoPreview?.accuracyMeters,
+                      verified: _geoPreview?.verified,
+                      height: 185,
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  TextButton(
-                    onPressed: _checkingGeo ? null : _checkGeofencePreview,
-                    child: _checkingGeo
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('Cek'),
-                  ),
+                  ],
                 ],
               ),
               padding: const EdgeInsets.all(14),

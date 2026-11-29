@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -6,6 +7,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import '../../../core/firebase/backend_api_client.dart';
 import '../../../core/firebase/employee_workspace_repository.dart';
+import '../../../core/services/notification_service.dart';
+import '../../../core/utils/date_time.dart';
+import '../../leave/domain/leave_request.dart';
 import '../../users/domain/organization.dart';
 import '../../users/domain/user_profile.dart';
 import '../../../core/data/app_store.dart';
@@ -38,6 +42,7 @@ class AuthController extends ChangeNotifier {
   }
 
   late final StreamSubscription<User?> _subscription;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _leaveSubscription;
   Timer? _presenceTimer;
   AppStore? store;
   UserProfile? profile;
@@ -115,6 +120,92 @@ class AuthController extends ChangeNotifier {
   void _stopHeartbeat() {
     _presenceTimer?.cancel();
     _presenceTimer = null;
+    _leaveSubscription?.cancel();
+    _leaveSubscription = null;
+  }
+
+  /// Watches the employee's `requests` documents in real time so any admin approval or rejection
+  /// triggers an immediate push notification and updates the in-app leave list.
+  void _startLeaveStatusListener(String uid) {
+    _leaveSubscription?.cancel();
+    final cacheKey = 'kpu_leave_status_cache_$uid';
+    final rawCache = prefs.getString(cacheKey);
+    final knownStatuses = <String, String>{};
+    var hasBaselineCache = false;
+    if (rawCache != null && rawCache.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawCache);
+        if (decoded is Map) {
+          hasBaselineCache = true;
+          for (final entry in decoded.entries) {
+            knownStatuses[entry.key.toString()] = entry.value.toString();
+          }
+        }
+      } catch (_) {}
+    }
+
+    _leaveSubscription = firestore
+        .collection('requests')
+        .where('uid', isEqualTo: uid)
+        .snapshots()
+        .listen(
+          (snap) async {
+            if (_disposed) return;
+            final updatedRequests = <LeaveRequest>[];
+            var cacheChanged = false;
+            final notifyEnabled = NotificationService.instance.isEnabled(prefs);
+
+            for (final doc in snap.docs) {
+              final data = doc.data();
+              final req = LeaveRequest.fromJson(data, docId: doc.id);
+              updatedRequests.add(req);
+
+              final prevStatus = knownStatuses[doc.id];
+              final isDecided =
+                  req.status == 'Disetujui' || req.status == 'Ditolak';
+
+              if (hasBaselineCache &&
+                  notifyEnabled &&
+                  isDecided &&
+                  prevStatus != req.status) {
+                final range = req.endDate != req.startDate &&
+                        req.endDate.isNotEmpty
+                    ? '${formatShortDateKey(req.startDate)} – ${formatShortDateKey(req.endDate)}'
+                    : formatShortDateKey(req.startDate);
+                unawaited(
+                  NotificationService.instance.showLeaveStatusNotification(
+                    requestId: doc.id,
+                    type: req.type,
+                    status: req.status,
+                    dateRange: range,
+                    reviewNote: req.reviewNote,
+                  ),
+                );
+              }
+
+              if (prevStatus != req.status) {
+                knownStatuses[doc.id] = req.status;
+                cacheChanged = true;
+              }
+            }
+
+            if (!hasBaselineCache) {
+              hasBaselineCache = true;
+              cacheChanged = true;
+            }
+            if (cacheChanged) {
+              unawaited(prefs.setString(cacheKey, jsonEncode(knownStatuses)));
+            }
+
+            if (store != null && !_disposed) {
+              updatedRequests.sort((a, b) => b.startDate.compareTo(a.startDate));
+              store!.replaceRequests(updatedRequests);
+            }
+          },
+          onError: (_) {
+            // Non-blocking listener error
+          },
+        );
   }
 
   /// Updates the signed-in employee's Online / Offline status in Firestore.
@@ -161,6 +252,8 @@ class AuthController extends ChangeNotifier {
       return;
     }
     store = loaded;
+    _startLeaveStatusListener(user.uid);
+    unawaited(NotificationService.instance.syncDailyReminders(prefs));
   }
 
   Future<void> login(String nip, String password) async {

@@ -1,0 +1,198 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_application_1/core/data/app_store.dart';
+import 'package:flutter_application_1/core/theme/app_theme.dart';
+import 'package:flutter_application_1/features/attendance/presentation/widgets/office_geofence_map.dart';
+import 'package:flutter_application_1/features/leave/domain/leave_quota.dart';
+import 'package:flutter_application_1/features/leave/domain/leave_request.dart';
+import 'package:flutter_application_1/features/leave/presentation/employee_leave_tab.dart';
+import 'package:flutter_application_1/features/leave/presentation/leave_request_dialog.dart';
+import 'package:flutter_application_1/features/profile/presentation/employee_profile_tab.dart';
+
+void main() {
+  test('AnnualLeaveQuota computes approved, pending, and remaining days per year', () {
+    final requests = [
+      LeaveRequest('Budi', 'Cuti Tahunan', 'Liburan', '2026-03-10', 'Disetujui', '1', 'u1', '123', 'Keuangan', '2026-03-12', 3),
+      LeaveRequest('Budi', 'Cuti Tahunan', 'Keluarga', '2026-06-01', 'Menunggu', '2', 'u1', '123', 'Keuangan', '2026-06-02', 2),
+      LeaveRequest('Budi', 'Cuti Tahunan', 'Ditolak', '2026-07-01', 'Ditolak', '3', 'u1', '123', 'Keuangan', '2026-07-05', 5),
+      LeaveRequest('Budi', 'Cuti Sakit', 'Demam', '2026-04-01', 'Disetujui', '4', 'u1', '123', 'Keuangan', '2026-04-02', 2),
+      LeaveRequest('Budi', 'Cuti Tahunan', 'Tahun lalu', '2025-12-01', 'Disetujui', '5', 'u1', '123', 'Keuangan', '2025-12-04', 4),
+    ];
+
+    final quota = AnnualLeaveQuota.compute(requests, year: 2026);
+    expect(quota.totalDays, 12);
+    expect(quota.usedDays, 3);
+    expect(quota.pendingDays, 2);
+    expect(quota.remainingDays, 9);
+    expect(quota.availableAfterPending, 7);
+    expect(quota.usageRatio, closeTo(0.25, 0.001));
+  });
+
+  test('GPS bearing and Indonesian movement hint calculations are accurate', () {
+    // From south of KPU Sulut toward KPU Sulut -> North (Utara)
+    final northBearing = calculateBearingDegrees(1.4700, 124.8421, 1.4748, 124.8421);
+    expect(compassDirectionId(northBearing), 'Utara');
+
+    // From west toward east -> Timur
+    final eastBearing = calculateBearingDegrees(1.4748, 124.8380, 1.4748, 124.8421);
+    expect(compassDirectionId(eastBearing), 'Timur');
+
+    // From southwest toward northeast -> Timur Laut
+    final neBearing = calculateBearingDegrees(1.4700, 124.8370, 1.4748, 124.8421);
+    expect(compassDirectionId(neBearing), 'Timur Laut');
+
+    final outsideHint = buildMovementHint(
+      distanceMeters: 145,
+      radiusMeters: 100,
+      bearingDegrees: neBearing,
+      verified: false,
+    );
+    expect(outsideHint, contains('45 m'));
+    expect(outsideHint, contains('Timur Laut'));
+
+    final insideHint = buildMovementHint(
+      distanceMeters: 38,
+      radiusMeters: 100,
+      bearingDegrees: neBearing,
+      verified: true,
+    );
+    expect(insideHint, contains('di dalam radius'));
+  });
+
+  testWidgets('EmployeeLeaveTab renders annual quota card and attachment badge without overflow at 390px', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final store = AppStore(prefs);
+    final currentYear = DateTime.now().toUtc().add(const Duration(hours: 8)).year;
+    store.requests.add(
+      LeaveRequest(
+        'Pegawai Uji',
+        'Cuti Tahunan',
+        'Keperluan keluarga',
+        '$currentYear-05-10',
+        'Disetujui',
+        'req1',
+        'u1',
+        '199505152022031001',
+        'Keuangan',
+        '$currentYear-05-12',
+        3,
+        'https://ptp-kpu-presensi-admin-dashboard.vercel.app/api/attachments/test-id',
+      ),
+    );
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: EmployeeLeaveTab(store: store, onRefresh: () async {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kuota Cuti Tahunan $currentYear'), findsOneWidget);
+    expect(find.text('Sisa 9 Hari'), findsOneWidget);
+    expect(find.text('Bukti lampiran terunggah'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('LeaveRequestDialog shows Foto Surat / Galeri / Unggah PDF buttons and quota warning', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final store = AppStore(prefs);
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: LeaveRequestDialog(store: store, initialType: 'Cuti Tahunan'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Foto Surat'), findsOneWidget);
+    expect(find.text('Galeri'), findsOneWidget);
+    expect(find.text('Unggah PDF'), findsOneWidget);
+    expect(find.textContaining('Sisa Cuti Tahunan'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('OfficeGeofenceMap renders visual geofence and direction hint cleanly at 390px', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: const Scaffold(
+          body: Padding(
+            padding: EdgeInsets.all(16),
+            child: OfficeGeofenceMap(
+              officeLat: 1.4748,
+              officeLng: 124.8421,
+              radiusMeters: 100,
+              userLat: 1.4735,
+              userLng: 124.8421,
+              distanceMeters: 145,
+              accuracyMeters: 18,
+              verified: false,
+              height: 180,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('45 m ke arah Utara'), findsOneWidget);
+    expect(find.text('Radius 100m'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('EmployeeProfileTab renders notification reminder controls cleanly at 390px', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final store = AppStore(prefs);
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: EmployeeProfileTab(store: store),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Notifikasi & Pengingat'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Notifikasi & Pengingat'), findsOneWidget);
+    expect(find.text('Uji Notifikasi'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

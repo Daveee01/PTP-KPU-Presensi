@@ -8,6 +8,7 @@ import 'package:local_auth/local_auth.dart';
 import '../../../../core/data/app_store.dart';
 import '../../../../core/theme/colors.dart';
 import '../../services/device_attendance_service.dart';
+import 'office_geofence_map.dart';
 
 enum _FlowStage {
   detectingLocation,
@@ -341,6 +342,20 @@ class _AttendanceFlowDialogState extends State<AttendanceFlowDialog> {
                     style: const TextStyle(fontSize: 12.5, color: danger),
                   ),
                 ),
+                if (widget.store.latitude != null && widget.store.longitude != null) ...[
+                  const SizedBox(height: 12),
+                  OfficeGeofenceMap(
+                    officeLat: widget.store.latitude!,
+                    officeLng: widget.store.longitude!,
+                    radiusMeters: widget.store.radius > 0 ? widget.store.radius : 100.0,
+                    userLat: _geoResult?.latitude,
+                    userLng: _geoResult?.longitude,
+                    distanceMeters: _geoResult?.distance,
+                    accuracyMeters: _geoResult?.accuracyMeters,
+                    verified: false,
+                    height: 175,
+                  ),
+                ],
                 const SizedBox(height: 18),
                 Row(
                   children: [

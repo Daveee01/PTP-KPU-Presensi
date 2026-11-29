@@ -449,11 +449,52 @@ export async function POST(req: NextRequest) {
         }
       }
       await adminDb.collection('userSecrets').doc(uid).delete().catch(() => {});
+
+      // Cascade-delete leave/izin requests and uploaded attachments belonging to this deleted user
+      const reqRefsToDelete = new Map<string, FirebaseFirestore.DocumentReference>();
+      const byUidSnap = await adminDb.collection('requests').where('uid', '==', uid).get();
+      for (const docSnap of byUidSnap.docs) {
+        reqRefsToDelete.set(docSnap.ref.path, docSnap.ref);
+      }
+      if (typeof existing.nip === 'string' && existing.nip.trim().length > 0) {
+        const byNipSnap = await adminDb
+          .collection('requests')
+          .where('nip', '==', existing.nip.trim())
+          .get();
+        for (const docSnap of byNipSnap.docs) {
+          const docUid = docSnap.data()?.uid;
+          if (!docUid || docUid === uid) {
+            reqRefsToDelete.set(docSnap.ref.path, docSnap.ref);
+          }
+        }
+      }
+      const attachmentsSnap = await adminDb
+        .collection('attachments')
+        .where('uid', '==', uid)
+        .get()
+        .catch(() => null);
+      if (attachmentsSnap) {
+        for (const docSnap of attachmentsSnap.docs) {
+          reqRefsToDelete.set(docSnap.ref.path, docSnap.ref);
+        }
+      }
+
+      const refsList = Array.from(reqRefsToDelete.values());
+      for (let i = 0; i < refsList.length; i += 400) {
+        const batch = adminDb.batch();
+        for (const docRef of refsList.slice(i, i + 400)) {
+          batch.delete(docRef);
+        }
+        await batch.commit();
+      }
+
       await ref.delete();
       return NextResponse.json({
         success: true,
         uid,
-        message: 'Akun nonaktif berhasil dihapus secara permanen dari Auth dan Firestore.',
+        deletedRequestsCount: byUidSnap.size,
+        message:
+          'Akun nonaktif beserta seluruh data izin/cutinya berhasil dihapus secara permanen dari Auth dan Firestore.',
       });
     }
 

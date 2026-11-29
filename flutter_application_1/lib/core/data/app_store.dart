@@ -24,6 +24,13 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void replaceRequests(List<LeaveRequest> next) {
+    requests
+      ..clear()
+      ..addAll(next);
+    notifyListeners();
+  }
+
   List<Attendance> records = [];
   List<LeaveRequest> requests = [];
   bool fridayWfh = true;

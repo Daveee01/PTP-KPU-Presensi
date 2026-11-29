@@ -91,10 +91,10 @@ class _WorkspaceState extends State<Workspace> {
                       children: [
                         ClipOval(
                           child: Image.asset(
-                            'assets/images/logo_kpu_sulut.jpg',
+                            'assets/images/logo_kpu_sulut_circle.png',
                             width: 32,
                             height: 32,
-                            fit: BoxFit.cover,
+                            fit: BoxFit.contain,
                             errorBuilder: (_, _, _) => Container(
                               width: 32,
                               height: 32,

@@ -18,8 +18,9 @@ class BackendApiClient {
 
   static Future<Map<String, dynamic>> postJson(
     String path,
-    Map<String, dynamic> body,
-  ) async {
+    Map<String, dynamic> body, {
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
       throw const StorageException('Sesi login tidak aktif. Silakan masuk kembali.');
@@ -27,14 +28,14 @@ class BackendApiClient {
     final token = await user.getIdToken();
     final uri = Uri.parse('$baseUrl$path');
 
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
     try {
       final request = await client.postUrl(uri);
       request.headers.set(HttpHeaders.contentTypeHeader, 'application/json; charset=utf-8');
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
       request.add(utf8.encode(jsonEncode(body)));
 
-      final response = await request.close().timeout(const Duration(seconds: 15));
+      final response = await request.close().timeout(timeout);
       final rawBody = await response.transform(utf8.decoder).join();
       Map<String, dynamic> parsed = {};
       try {
@@ -53,7 +54,7 @@ class BackendApiClient {
       rethrow;
     } catch (_) {
       throw const StorageException(
-        'Tidak dapat terhubung ke server lokal (pastikan Portal Admin npm run dev sedang berjalan).',
+        'Tidak dapat terhubung ke server presensi. Periksa koneksi internet Anda lalu coba lagi.',
       );
     } finally {
       client.close();

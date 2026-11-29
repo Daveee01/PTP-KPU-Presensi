@@ -411,8 +411,42 @@ export function createUserService({ auth, db, initialPassword, fieldValue = Fiel
         }
       }
       await db.collection('userSecrets').doc(uid).delete().catch(() => {});
+
+      // Cascade-delete leave/izin requests and attachments owned by the deleted user
+      const requestsCol = db.collection('requests');
+      let deletedRequestsCount = 0;
+      if (typeof requestsCol.where === 'function') {
+        const refsToDelete = new Map();
+        const byUidSnap = await requestsCol.where('uid', '==', uid).get();
+        for (const docSnap of byUidSnap.docs) {
+          refsToDelete.set(docSnap.ref.path, docSnap.ref);
+        }
+        if (typeof existing.nip === 'string' && existing.nip.trim().length > 0) {
+          const byNipSnap = await requestsCol.where('nip', '==', existing.nip.trim()).get();
+          for (const docSnap of byNipSnap.docs) {
+            const docUid = docSnap.data()?.uid;
+            if (!docUid || docUid === uid) {
+              refsToDelete.set(docSnap.ref.path, docSnap.ref);
+            }
+          }
+        }
+        deletedRequestsCount = refsToDelete.size;
+        const attachmentsCol = db.collection('attachments');
+        if (typeof attachmentsCol.where === 'function') {
+          const attSnap = await attachmentsCol.where('uid', '==', uid).get().catch(() => null);
+          if (attSnap) {
+            for (const docSnap of attSnap.docs) {
+              refsToDelete.set(docSnap.ref.path, docSnap.ref);
+            }
+          }
+        }
+        for (const docRef of refsToDelete.values()) {
+          await docRef.delete();
+        }
+      }
+
       await ref.delete();
-      return { uid, deleted: true };
+      return { uid, deleted: true, deletedRequestsCount };
     },
 
     async resetUserPassword(request) {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_application_1/core/data/app_store.dart';
+import 'package:flutter_application_1/core/services/notification_service.dart';
 import 'package:flutter_application_1/core/ui/components.dart';
 import '../../attendance/presentation/widgets/change_pin_dialog.dart';
 import 'widgets/change_account_dialogs.dart';
@@ -147,6 +148,10 @@ class EmployeeProfileTab extends StatelessWidget {
         ),
         const SizedBox(height: 14),
 
+        // Notification Reminders Card
+        _NotificationSettingsCard(store: store),
+        const SizedBox(height: 14),
+
         // Security Actions
         card(
           Column(
@@ -271,4 +276,146 @@ class EmployeeProfileTab extends StatelessWidget {
       ),
     ],
   );
+}
+
+class _NotificationSettingsCard extends StatefulWidget {
+  final AppStore store;
+
+  const _NotificationSettingsCard({required this.store});
+
+  @override
+  State<_NotificationSettingsCard> createState() =>
+      _NotificationSettingsCardState();
+}
+
+class _NotificationSettingsCardState extends State<_NotificationSettingsCard> {
+  late bool _enabled;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _enabled = NotificationService.instance.isEnabled(widget.store.prefs);
+  }
+
+  Future<void> _toggle(bool value) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _enabled = value;
+    });
+    await NotificationService.instance.setEnabled(widget.store.prefs, value);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    showMessage(
+      context,
+      value
+          ? 'Pengingat presensi (07:30 & 16:30 WITA) dan notifikasi status izin aktif.'
+          : 'Pengingat notifikasi dinonaktifkan.',
+    );
+  }
+
+  Future<void> _sendTest() async {
+    await NotificationService.instance.showTestNotification();
+    if (!mounted) return;
+    showMessage(
+      context,
+      'Notifikasi uji telah dikirim. Periksa bilah notifikasi perangkat Anda.',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return card(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: _enabled ? successBg : surfaceMuted,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  _enabled
+                      ? Icons.notifications_active_outlined
+                      : Icons.notifications_off_outlined,
+                  color: _enabled ? success : muted,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    text('Notifikasi & Pengingat', size: 14, weight: FontWeight.w700),
+                    text(
+                      _enabled
+                          ? 'Pengingat harian & status cuti aktif'
+                          : 'Pengingat sedang nonaktif',
+                      size: 11.5,
+                      color: muted,
+                    ),
+                  ],
+                ),
+              ),
+              Switch.adaptive(
+                value: _enabled,
+                onChanged: _busy ? null : _toggle,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: canvas,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: line),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                text(
+                  '• Pengingat Masuk: 07:30 WITA (Senin–Jumat)',
+                  size: 11.5,
+                  color: inkSecondary,
+                  weight: FontWeight.w600,
+                ),
+                const SizedBox(height: 3),
+                text(
+                  '• Pengingat Pulang: 16:30 WITA (cegah potongan Tukin 1,5%)',
+                  size: 11.5,
+                  color: inkSecondary,
+                  weight: FontWeight.w600,
+                ),
+                const SizedBox(height: 3),
+                text(
+                  '• Otomatis memberitahu saat izin/cuti disetujui atau ditolak Admin',
+                  size: 11.5,
+                  color: inkSecondary,
+                ),
+              ],
+            ),
+          ),
+          if (_enabled) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: _sendTest,
+                icon: const Icon(Icons.notifications_outlined, size: 16),
+                label: const Text('Uji Notifikasi'),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }

@@ -46,7 +46,25 @@ function createFakeDb(initialDocs = {}) {
   return {
     _store: store,
     doc: (p) => makeRef(p),
-    collection: (col) => ({ doc: (id) => makeRef(`${col}/${id}`) }),
+    collection: (col) => ({
+      doc: (id) => makeRef(`${col}/${id}`),
+      where: (field, op, value) => ({
+        async get() {
+          const docs = [];
+          for (const [k, v] of store.entries()) {
+            if (!k.startsWith(`${col}/`)) continue;
+            if (op === '==' && v?.[field] === value) {
+              docs.push({
+                id: k.slice(col.length + 1),
+                ref: makeRef(k),
+                data: () => structuredClone(v),
+              });
+            }
+          }
+          return { docs, size: docs.length };
+        },
+      }),
+    }),
     async runTransaction(fn) {
       const tx = {
         get: (ref) => ref.get(),
@@ -405,6 +423,32 @@ test('no-unit roles skip department/subdepartment; register, approve, admin pass
     (e) => e.code === 'failed-precondition'
   );
 
+  // Seed leave requests for this user and for another user to verify cascade delete
+  db._store.set('requests/req_user_1', {
+    uid: reg.uid,
+    nip: '199501012022011099',
+    name: 'Rudi Pramubakti Senior',
+    type: 'Cuti Tahunan',
+    status: 'Disetujui',
+  });
+  db._store.set('requests/req_legacy_nip', {
+    nip: '199501012022011099',
+    name: 'Rudi Pramubakti Senior',
+    type: 'Izin',
+    status: 'Menunggu',
+  });
+  db._store.set('requests/req_other_user', {
+    uid: 'other_user_uid',
+    nip: '199501012022011099',
+    name: 'Pegawai Lain',
+    type: 'Izin',
+    status: 'Disetujui',
+  });
+  db._store.set('attachments/att_user_1', {
+    uid: reg.uid,
+    contentType: 'application/pdf',
+  });
+
   // Deactivate then permanently delete
   await svc.setUserActive({
     auth: { uid: 'admin-1', token: { sessionVersion: 'adm-1' } },
@@ -415,6 +459,11 @@ test('no-unit roles skip department/subdepartment; register, approve, admin pass
     data: { uid: reg.uid },
   });
   assert.equal(deleted.deleted, true);
+  assert.equal(deleted.deletedRequestsCount, 2);
   assert.equal(db._store.has('users/nip_199501012022011005'), false);
+  assert.equal(db._store.has('requests/req_user_1'), false);
+  assert.equal(db._store.has('requests/req_legacy_nip'), false);
+  assert.equal(db._store.has('requests/req_other_user'), true);
+  assert.equal(db._store.has('attachments/att_user_1'), false);
   assert.equal(usersAuth.has(reg.uid), false);
 });

@@ -154,8 +154,8 @@ class _LoginPanelState extends State<LoginPanel> {
                         ),
                         child: ClipOval(
                           child: Image.asset(
-                            'assets/images/logo_kpu_sulut.jpg',
-                            fit: BoxFit.cover,
+                            'assets/images/logo_kpu_sulut_circle.png',
+                            fit: BoxFit.contain,
                             errorBuilder: (_, _, _) => Container(
                               color: kpuRed,
                               child: const Icon(

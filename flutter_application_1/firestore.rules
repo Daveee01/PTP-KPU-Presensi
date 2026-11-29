@@ -124,6 +124,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // 2b. Berkas Lampiran Izin/Cuti (dikelola & disajikan eksklusif melalui Server API / Admin SDK)
+    match /attachments/{docId} {
+      allow read, write: if false;
+    }
+
     // 3. Koleksi Presensi (penulisan server-authoritative melalui Cloud Function recordAttendance)
     match /presensi/{docId} {
       allow read: if isAdmin()
