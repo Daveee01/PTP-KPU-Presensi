@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../data/workspace_repository.dart';
 
@@ -8,15 +7,13 @@ import '../data/workspace_repository.dart';
 /// when Firebase Cloud Functions are not deployed (e.g. Firebase Spark plan).
 class BackendApiClient {
   static const String _configuredBase = String.fromEnvironment('BACKEND_API_URL');
+  static const String _defaultUrl = 'https://ptp-kpu-presensi-admin-dashboard.vercel.app';
 
   static String get baseUrl {
     if (_configuredBase.isNotEmpty) {
       return _configuredBase.replaceAll(RegExp(r'/$'), '');
     }
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://10.0.2.2:3000';
-    }
-    return 'http://127.0.0.1:3000';
+    return _defaultUrl;
   }
 
   static Future<Map<String, dynamic>> postJson(
