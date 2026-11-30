@@ -63,3 +63,29 @@ class AnnualLeaveQuota {
     return int.tryParse(trimmed.substring(0, 4));
   }
 }
+
+/// Returns an existing non-rejected leave request whose date range overlaps
+/// inclusively with [startKey..endKey] (YYYY-MM-DD), or null if none conflicts.
+/// Requests with status `'Ditolak'` do not block re-submission.
+LeaveRequest? findOverlappingLeaveRequest(
+  Iterable<LeaveRequest> existing, {
+  required String startKey,
+  required String endKey,
+}) {
+  final cleanStart = startKey.trim();
+  final cleanEnd = endKey.trim().isNotEmpty ? endKey.trim() : cleanStart;
+  if (cleanStart.isEmpty) return null;
+
+  for (final req in existing) {
+    if (req.status == 'Ditolak') continue;
+    final reqStart = req.startDate.trim();
+    final reqEnd =
+        req.endDate.trim().isNotEmpty ? req.endDate.trim() : reqStart;
+    if (reqStart.isEmpty) continue;
+    if (cleanStart.compareTo(reqEnd) <= 0 &&
+        cleanEnd.compareTo(reqStart) >= 0) {
+      return req;
+    }
+  }
+  return null;
+}

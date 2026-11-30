@@ -30,7 +30,7 @@ void main() {
   }
 
   testWidgets(
-    'Employee shell renders 4 bottom tabs and submits leave request on mobile',
+    'Employee shell renders 5 bottom tabs, enforces attachment & overlap rules, and shows Tukin on mobile',
     (tester) async {
       await launch(tester, const Size(390, 844));
       expect(find.text('Halo, Andreas Manoppo'), findsOneWidget);
@@ -56,6 +56,21 @@ void main() {
         find.byType(TextField).first,
         'Mengurus administrasi keluarga di dinas kependudukan',
       );
+
+      // Attempt submit without attachment -> blocked (attachment is mandatory)
+      await tester.ensureVisible(find.text('Kirim Pengajuan'));
+      await tester.tap(find.text('Kirim Pengajuan'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Bukti lampiran wajib dilampirkan'), findsOneWidget);
+
+      // Provide attachment link -> succeeds
+      await tester.ensureVisible(find.text('Atau tempel tautan dokumen (URL)'));
+      await tester.tap(find.text('Atau tempel tautan dokumen (URL)'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextField).last,
+        'https://ptp-kpu-presensi-admin-dashboard.vercel.app/api/attachments/test-proof',
+      );
       await tester.ensureVisible(find.text('Kirim Pengajuan'));
       await tester.tap(find.text('Kirim Pengajuan'));
       await tester.pumpAndSettle();
@@ -65,6 +80,22 @@ void main() {
         find.text('Mengurus administrasi keluarga di dinas kependudukan'),
         findsOneWidget,
       );
+      expect(find.text('Lihat Bukti Lampiran'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Re-opening dialog for the same day must warn about duplicate/overlap
+      await tester.tap(find.text('Ajukan'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Tanggal bentrok dengan pengajuan'), findsOneWidget);
+      await tester.ensureVisible(find.text('Batal'));
+      await tester.tap(find.text('Batal'));
+      await tester.pumpAndSettle();
+
+      // Navigate to Tukin tab
+      await tester.tap(find.text('Tukin'));
+      await tester.pump();
+      expect(find.text('Tunjangan Kinerja'), findsOneWidget);
+      expect(find.text('Estimasi Tukin Diterima'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       // Navigate to Profil tab
@@ -88,6 +119,7 @@ void main() {
     expect(find.text('Presensi'), findsOneWidget);
     expect(find.text('Riwayat'), findsOneWidget);
     expect(find.text('Izin & Cuti'), findsOneWidget);
+    expect(find.text('Tukin'), findsOneWidget);
     expect(find.text('Profil'), findsOneWidget);
     expect(tester.takeException(), isNull);
 

@@ -1,14 +1,20 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_application_1/core/data/app_store.dart';
 import 'package:flutter_application_1/core/theme/app_theme.dart';
+import 'package:flutter_application_1/features/allowance/domain/tukin_calculator.dart';
+import 'package:flutter_application_1/features/allowance/presentation/employee_tukin_tab.dart';
+import 'package:flutter_application_1/features/attendance/domain/attendance.dart';
 import 'package:flutter_application_1/features/attendance/presentation/widgets/attendance_flow_dialog.dart';
 import 'package:flutter_application_1/features/attendance/presentation/widgets/office_geofence_map.dart';
 import 'package:flutter_application_1/features/leave/domain/leave_quota.dart';
 import 'package:flutter_application_1/features/leave/domain/leave_request.dart';
 import 'package:flutter_application_1/features/leave/presentation/employee_leave_tab.dart';
 import 'package:flutter_application_1/features/leave/presentation/leave_request_dialog.dart';
+import 'package:flutter_application_1/features/leave/presentation/widgets/leave_attachment_viewer.dart';
 import 'package:flutter_application_1/features/profile/presentation/employee_profile_tab.dart';
 import 'package:flutter_application_1/features/profile/presentation/widgets/change_account_dialogs.dart';
 import 'package:flutter_application_1/features/users/domain/organization.dart';
@@ -103,7 +109,7 @@ void main() {
 
     expect(find.text('Kuota Cuti Tahunan $currentYear'), findsOneWidget);
     expect(find.text('Sisa 9 Hari'), findsOneWidget);
-    expect(find.text('Bukti lampiran terunggah'), findsOneWidget);
+    expect(find.text('Lihat Bukti Lampiran'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -310,6 +316,219 @@ void main() {
 
     expect(find.textContaining('Validasi radius kantor dinonaktifkan'), findsOneWidget);
     expect(find.text('Verifikasi Identitas'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('UserProfile.toJson round-trips cleanly for persistent login session cache', () {
+    const original = UserProfile(
+      uid: 'nip_199505152022031001',
+      nip: '199505152022031001',
+      name: 'Pegawai Uji Persisten',
+      role: JobRole.staff,
+      departmentId: 'keuangan_umum_logistik',
+      subdepartmentId: 'umum_logistik',
+      positionLabel: 'Staf Pelaksana',
+      wfhGroup: 'A',
+      isAdmin: false,
+      active: true,
+      mustChangePassword: false,
+      hasPin: true,
+      isOnline: true,
+      approvalStatus: 'approved',
+    );
+
+    final restored = UserProfile.fromJson(original.toJson());
+    expect(restored.uid, original.uid);
+    expect(restored.nip, original.nip);
+    expect(restored.name, original.name);
+    expect(restored.role, original.role);
+    expect(restored.departmentId, original.departmentId);
+    expect(restored.subdepartmentId, original.subdepartmentId);
+    expect(restored.wfhGroup, 'A');
+    expect(restored.active, isTrue);
+    expect(restored.mustChangePassword, isFalse);
+    expect(restored.hasPin, isTrue);
+    expect(restored.approvalStatus, 'approved');
+  });
+
+  testWidgets('LeaveAttachmentViewerDialog previews uploaded image and handles load errors cleanly at 390px', (tester) async {
+    // 1x1 transparent PNG
+    final samplePng = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+    );
+
+    final pdfSample = AttachmentFetchResult(
+      bytes: Uint8List.fromList([0x25, 0x50, 0x44, 0x46, 0x2D]),
+      mimeType: 'application/octet-stream',
+      fileName: 'surat_cuti.pdf',
+    );
+    expect(pdfSample.isPdf, isTrue);
+    expect(pdfSample.isImage, isFalse);
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: LeaveAttachmentViewerDialog(
+            url: 'https://ptp-kpu-presensi-admin-dashboard.vercel.app/api/attachments/test-1234',
+            title: 'Lampiran Cuti Tahunan',
+            loader: (_) async => AttachmentFetchResult(
+              bytes: samplePng,
+              mimeType: 'image/png',
+              fileName: 'surat_dokter.png',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lampiran Cuti Tahunan'), findsOneWidget);
+    expect(find.textContaining('surat_dokter.png'), findsOneWidget);
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Error state with retry button
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: LeaveAttachmentViewerDialog(
+            key: const ValueKey('error-viewer'),
+            url: 'https://ptp-kpu-presensi-admin-dashboard.vercel.app/api/attachments/missing',
+            title: 'Lampiran Cuti Sakit',
+            loader: (_) async => throw Exception('Berkas lampiran tidak ditemukan di server.'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lampiran Gagal Dimuat'), findsOneWidget);
+    expect(find.text('Coba Lagi'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('findOverlappingLeaveRequest blocks duplicate/overlapping active dates but allows rejected re-submission', () {
+    final existing = [
+      LeaveRequest('Budi', 'Cuti Tahunan', 'Acara', '2026-12-02', 'Menunggu', '1', 'u1', '123', 'Keuangan', '2026-12-04', 3),
+      LeaveRequest('Budi', 'Izin', 'Ditolak', '2026-12-10', 'Ditolak', '2', 'u1', '123', 'Keuangan', '2026-12-10', 1),
+    ];
+
+    // Exact same day & partial range overlap -> blocked
+    expect(
+      findOverlappingLeaveRequest(existing, startKey: '2026-12-02', endKey: '2026-12-02')?.id,
+      '1',
+    );
+    expect(
+      findOverlappingLeaveRequest(existing, startKey: '2026-12-04', endKey: '2026-12-06')?.id,
+      '1',
+    );
+    // Different day -> allowed
+    expect(
+      findOverlappingLeaveRequest(existing, startKey: '2026-12-05', endKey: '2026-12-06'),
+      isNull,
+    );
+    // Rejected date -> allowed to re-submit
+    expect(
+      findOverlappingLeaveRequest(existing, startKey: '2026-12-10', endKey: '2026-12-10'),
+      isNull,
+    );
+  });
+
+  test('calculateEmployeeMonthlyTukin matches admin policy for TL, compensation, PSW, TAP, leave, holidays, and alpha', () {
+    const user = UserProfile(
+      uid: 'u1',
+      nip: '199505152022031001',
+      name: 'Staf Uji',
+      role: JobRole.staff,
+      departmentId: 'keuangan_umum_logistik',
+      subdepartmentId: 'keuangan',
+      positionLabel: 'Staf Pelaksana',
+      mustChangePassword: false,
+      hasPin: true,
+    );
+
+    // Week of Nov 2–6, 2026 (Mon–Fri = 5 workdays), cutoff = 2026-11-06
+    final records = [
+      // Mon Nov 2: on time 07:55 - 16:05 -> 0%
+      Attendance('Staf Uji', 'Keuangan', 'WFO', DateTime(2026, 11, 2, 7, 55), DateTime(2026, 11, 2, 16, 5)),
+      // Tue Nov 3: late 15 min (08:15), leaves 16:00 (not compensated) -> TL1 = 0.5%
+      Attendance('Staf Uji', 'Keuangan', 'WFH', DateTime(2026, 11, 3, 8, 15), DateTime(2026, 11, 3, 16, 0)),
+      // Wed Nov 4: missed check-out (past day) -> TAP = 1.5%
+      Attendance('Staf Uji', 'Keuangan', 'WFO', DateTime(2026, 11, 4, 8, 0), null),
+      // Fri Nov 6 (today): on time check-in, still working -> 0%
+      Attendance('Staf Uji', 'Keuangan', 'WFH', DateTime(2026, 11, 6, 7, 50), null),
+    ];
+    // Thu Nov 5: Approved leave -> NOT alpha (0%)
+    final requests = [
+      LeaveRequest('Staf Uji', 'Cuti Sakit', 'Demam', '2026-11-05', 'Disetujui', 'r1', 'u1', user.nip, 'Keuangan', '2026-11-05', 1),
+    ];
+
+    final res = calculateEmployeeMonthlyTukin(
+      user: user,
+      records: records,
+      requests: requests,
+      holidays: const [],
+      year: 2026,
+      month: 11,
+      todayWitaKey: '2026-11-06',
+    );
+
+    // Staf Pelaksana = 1045 * 2800 = 2,926,000
+    expect(res.baseTukin, 2926000);
+    expect(res.workdaysCount, 5);
+    expect(res.presentDays, 4);
+    expect(res.approvedLeaveDays, 1);
+    expect(res.alphaDays, 0);
+    expect(res.lateDays, 1);
+    expect(res.missedCheckOutDays, 1);
+    expect(res.deductionPercent, 2.0); // 0.5% + 1.5%
+    expect(res.deductionAmount, (2926000 * 0.02).round());
+    expect(res.totalReceived, 2926000 - res.deductionAmount);
+    expect(formatRupiah(2926000), 'Rp 2.926.000');
+  });
+
+  testWidgets('EmployeeTukinTab renders personal Tukin breakdown cleanly at 390px', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final store = AppStore(prefs)
+      ..currentUser = const UserProfile(
+        uid: 'u1',
+        nip: '199505152022031001',
+        name: 'Staf Uji',
+        role: JobRole.kepalaSubBagian,
+        departmentId: 'keuangan_umum_logistik',
+        subdepartmentId: 'keuangan',
+        positionLabel: 'Kepala Subbagian',
+        mustChangePassword: false,
+        hasPin: true,
+      );
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: EmployeeTukinTab(store: store, onRefresh: () async {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tunjangan Kinerja'), findsOneWidget);
+    expect(find.text('Estimasi Tukin Diterima'), findsOneWidget);
+    expect(find.text('Kelas 9'), findsWidgets);
+    expect(find.text('Rekap Disiplin & Potongan'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

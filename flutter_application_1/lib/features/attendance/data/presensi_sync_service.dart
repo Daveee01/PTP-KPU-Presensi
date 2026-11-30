@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../domain/attendance.dart';
+import '../../leave/domain/leave_quota.dart';
 import '../../leave/domain/leave_request.dart';
 import '../../../core/data/workspace_repository.dart';
 import '../../../core/firebase/backend_api_client.dart';
@@ -155,6 +156,33 @@ class PresensiSyncService {
       throw const StorageException('Rentang tanggal izin tidak valid (1–60 hari).');
     }
 
+    final cleanAttachmentUrl = attachmentUrl?.trim() ?? '';
+    if (cleanAttachmentUrl.isEmpty ||
+        !RegExp(r'^https?://.+', caseSensitive: false).hasMatch(cleanAttachmentUrl)) {
+      throw const StorageException(
+        'Bukti lampiran wajib dilampirkan dengan format berkas atau tautan yang valid.',
+      );
+    }
+
+    // Authoritative duplicate/overlap guard against existing non-rejected requests in Firestore.
+    final existingSnap = await _firestore
+        .collection('requests')
+        .where('uid', isEqualTo: user.uid)
+        .get();
+    final existingRequests = existingSnap.docs
+        .map((d) => LeaveRequest.fromJson(d.data(), docId: d.id))
+        .toList();
+    final conflict = findOverlappingLeaveRequest(
+      existingRequests,
+      startKey: startKey,
+      endKey: endKey,
+    );
+    if (conflict != null) {
+      throw StorageException(
+        'Anda sudah memiliki pengajuan ${conflict.type} (${conflict.status}) pada rentang tanggal yang sama.',
+      );
+    }
+
     final docRef = _firestore.collection('requests').doc();
     final payload = <String, dynamic>{
       'uid': user.uid,
@@ -166,8 +194,7 @@ class PresensiSyncService {
       'endDate': endKey,
       'daysCount': daysCount,
       'reason': reason.trim(),
-      if (attachmentUrl != null && attachmentUrl.trim().isNotEmpty)
-        'attachmentUrl': attachmentUrl.trim(),
+      'attachmentUrl': cleanAttachmentUrl,
       'status': 'Menunggu',
       'createdAt': FieldValue.serverTimestamp(),
     };

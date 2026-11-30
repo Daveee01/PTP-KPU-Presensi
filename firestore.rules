@@ -157,7 +157,7 @@ service cloud.firestore {
     match /requests/{docId} {
       function validLeaveCreate() {
         let d = request.resource.data;
-        return d.keys().hasAll(['uid', 'nip', 'name', 'unit', 'type', 'startDate', 'endDate', 'daysCount', 'reason', 'status', 'createdAt'])
+        return d.keys().hasAll(['uid', 'nip', 'name', 'unit', 'type', 'startDate', 'endDate', 'daysCount', 'reason', 'attachmentUrl', 'status', 'createdAt'])
           && d.keys().hasOnly(['uid', 'nip', 'name', 'unit', 'type', 'startDate', 'endDate', 'daysCount', 'reason', 'attachmentUrl', 'status', 'createdAt'])
           && d.uid == request.auth.uid
           && d.nip is string && d.nip.matches('^[0-9]{18}$')
@@ -169,7 +169,7 @@ service cloud.firestore {
           && d.endDate >= d.startDate
           && d.daysCount is int && d.daysCount >= 1 && d.daysCount <= 60
           && d.reason is string && d.reason.size() >= 3 && d.reason.size() <= 500
-          && (!('attachmentUrl' in d) || d.attachmentUrl == null || (d.attachmentUrl is string && d.attachmentUrl.size() <= 1000 && d.attachmentUrl.matches('^https?://.+')))
+          && d.attachmentUrl is string && d.attachmentUrl.size() <= 1000 && d.attachmentUrl.matches('^https?://.+')
           && d.status == 'Menunggu'
           && d.createdAt == request.time;
       }

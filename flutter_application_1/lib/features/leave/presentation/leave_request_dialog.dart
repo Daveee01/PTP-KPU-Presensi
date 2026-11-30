@@ -111,6 +111,20 @@ class _LeaveRequestDialogState extends State<LeaveRequestDialog> {
   AnnualLeaveQuota get _quotaForSelectedYear =>
       AnnualLeaveQuota.compute(widget.store.requests, year: _startDate.year);
 
+  LeaveRequest? get _overlappingRequest => findOverlappingLeaveRequest(
+    widget.store.requests,
+    startKey: dayKey(_startDate),
+    endKey: dayKey(_endDate),
+  );
+
+  String _formatConflictRange(LeaveRequest req) {
+    final end = req.endDate.trim();
+    if (end.isNotEmpty && end != req.startDate) {
+      return '${formatShortDateKey(req.startDate)} – ${formatShortDateKey(end)}';
+    }
+    return formatShortDateKey(req.startDate);
+  }
+
   Future<void> _pickDate({required bool isStart}) async {
     final initial = isStart ? _startDate : _endDate;
     final first = isStart ? DateTime(2024) : _startDate;
@@ -238,6 +252,15 @@ class _LeaveRequestDialogState extends State<LeaveRequestDialog> {
   Future<void> _submit() async {
     if (_busy || !_formKey.currentState!.validate()) return;
 
+    final overlap = _overlappingRequest;
+    if (overlap != null) {
+      setState(
+        () => _error =
+            'Anda sudah mengajukan ${overlap.type} (${overlap.status}) pada tanggal ${_formatConflictRange(overlap)}. Tidak dapat mengajukan di tanggal yang sama.',
+      );
+      return;
+    }
+
     if (_selectedType == 'Cuti Tahunan') {
       final quota = _quotaForSelectedYear;
       if (_daysCount > quota.availableAfterPending) {
@@ -250,8 +273,14 @@ class _LeaveRequestDialogState extends State<LeaveRequestDialog> {
     }
 
     final manualUrl = _attachmentUrlController.text.trim();
+    if (_pickedFile == null && manualUrl.isEmpty) {
+      setState(
+        () => _error =
+            'Bukti lampiran wajib dilampirkan (ambil foto surat, pilih dari galeri, unggah PDF, atau masukkan tautan dokumen).',
+      );
+      return;
+    }
     if (_pickedFile == null &&
-        manualUrl.isNotEmpty &&
         !RegExp(r'^https?://.+', caseSensitive: false).hasMatch(manualUrl)) {
       setState(() => _error = 'Tautan lampiran harus diawali dengan http:// atau https://');
       return;
@@ -339,6 +368,7 @@ class _LeaveRequestDialogState extends State<LeaveRequestDialog> {
     final quota = _quotaForSelectedYear;
     final exceedsQuota =
         _selectedType == 'Cuti Tahunan' && _daysCount > quota.availableAfterPending;
+    final overlap = _overlappingRequest;
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
@@ -499,6 +529,39 @@ class _LeaveRequestDialogState extends State<LeaveRequestDialog> {
                     ],
                   ),
                 ),
+                if (overlap != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: dangerBg,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: dangerBorder),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.event_busy_rounded,
+                          size: 16,
+                          color: danger,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Tanggal bentrok dengan pengajuan ${overlap.type} (${overlap.status}) pada ${_formatConflictRange(overlap)}. Pilih tanggal lain.',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: danger,
+                              fontWeight: FontWeight.w600,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 14),
 
                 TextFormField(
@@ -520,18 +583,43 @@ class _LeaveRequestDialogState extends State<LeaveRequestDialog> {
                 ),
                 const SizedBox(height: 10),
 
-                // Direct Attachment Picker (Ambil Foto Surat / Galeri / Unggah PDF)
-                const Text(
-                  'Bukti Lampiran Surat (Opsional)',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: ink,
-                  ),
+                // Direct Attachment Picker (Ambil Foto Surat / Galeri / Unggah PDF) — WAJIB
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Bukti Lampiran Surat *',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: ink,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: kpuRedSoft,
+                        borderRadius: BorderRadius.circular(99),
+                        border: Border.all(color: dangerBorder),
+                      ),
+                      child: const Text(
+                        'Wajib',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: kpuRed,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Foto surat dokter / surat dinas atau unggah berkas PDF (maks. 700 KB).',
+                  'Wajib melampirkan foto surat dokter / surat dinas atau berkas PDF (maks. 700 KB).',
                   style: TextStyle(fontSize: 11.5, color: muted),
                 ),
                 const SizedBox(height: 10),
@@ -685,7 +773,7 @@ class _LeaveRequestDialogState extends State<LeaveRequestDialog> {
                       enabled: !_busy,
                       keyboardType: TextInputType.url,
                       decoration: const InputDecoration(
-                        labelText: 'Tautan Bukti Lampiran (Opsional)',
+                        labelText: 'Tautan Bukti Lampiran (Wajib jika tidak unggah file)',
                         hintText: 'https://drive.google.com/...',
                         prefixIcon: Icon(Icons.attach_file_rounded, size: 19),
                       ),
@@ -741,7 +829,7 @@ class _LeaveRequestDialogState extends State<LeaveRequestDialog> {
                             vertical: 12,
                           ),
                         ),
-                        onPressed: (_busy || exceedsQuota) ? null : _submit,
+                        onPressed: (_busy || exceedsQuota || overlap != null) ? null : _submit,
                         child: _busy
                             ? Row(
                                 mainAxisAlignment: MainAxisAlignment.center,

@@ -5,6 +5,7 @@ import '../../../core/utils/date_time.dart';
 import '../domain/leave_quota.dart';
 import '../domain/leave_request.dart';
 import 'leave_request_dialog.dart';
+import 'widgets/leave_attachment_viewer.dart';
 
 class EmployeeLeaveTab extends StatelessWidget {
   final AppStore store;
@@ -176,7 +177,7 @@ class EmployeeLeaveTab extends StatelessWidget {
               ),
             )
           else
-            ...requests.map((r) => _leaveCard(r)),
+            ...requests.map((r) => _leaveCard(context, r)),
         ],
       ),
     );
@@ -205,7 +206,7 @@ class EmployeeLeaveTab extends StatelessWidget {
     ),
   );
 
-  Widget _leaveCard(LeaveRequest req) {
+  Widget _leaveCard(BuildContext context, LeaveRequest req) {
     final rangeLabel = req.endDate != req.startDate && req.endDate.isNotEmpty
         ? '${formatShortDateKey(req.startDate)} – ${formatShortDateKey(req.endDate)} (${req.daysCount} hari)'
         : '${formatShortDateKey(req.startDate)} (${req.daysCount} hari)';
@@ -239,26 +240,39 @@ class EmployeeLeaveTab extends StatelessWidget {
             const SizedBox(height: 6),
             text(req.reason, size: 13, color: inkSecondary),
             if (hasAttachment) ...[
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: infoBg,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: infoBorder),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.attach_file_rounded, size: 14, color: info),
-                    const SizedBox(width: 5),
-                    text(
-                      'Bukti lampiran terunggah',
-                      size: 11.5,
-                      color: info,
-                      weight: FontWeight.w600,
+              const SizedBox(height: 10),
+              Material(
+                color: infoBg,
+                borderRadius: BorderRadius.circular(9),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(9),
+                  onTap: () => showLeaveAttachmentViewer(
+                    context,
+                    url: req.attachmentUrl!.trim(),
+                    title: 'Lampiran ${req.type}',
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(9),
+                      border: Border.all(color: infoBorder),
                     ),
-                  ],
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.attach_file_rounded, size: 15, color: info),
+                        const SizedBox(width: 6),
+                        text(
+                          'Lihat Bukti Lampiran',
+                          size: 12,
+                          color: info,
+                          weight: FontWeight.w700,
+                        ),
+                        const SizedBox(width: 6),
+                        const Icon(Icons.visibility_outlined, size: 15, color: info),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ],

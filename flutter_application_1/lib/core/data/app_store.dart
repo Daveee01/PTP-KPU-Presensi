@@ -53,12 +53,39 @@ class AppStore extends ChangeNotifier {
 
   static Future<AppStore> connect(
     SharedPreferences prefs,
-    WorkspaceRepository repository,
-  ) async {
+    WorkspaceRepository repository, {
+    UserProfile? initialUser,
+    bool allowOfflineFallback = false,
+  }) async {
     final store = AppStore(prefs);
     store._repository = repository;
-    await store.refresh();
+    store.currentUser = initialUser;
+    if (allowOfflineFallback && initialUser != null) {
+      store.restoreCacheForUser(initialUser.uid);
+    }
+    try {
+      await store.refresh();
+    } catch (_) {
+      if (!allowOfflineFallback) rethrow;
+    }
     return store;
+  }
+
+  static String _userCacheKey(String uid) => 'kpu_workspace_cache_$uid';
+
+  void restoreCacheForUser(String uid) {
+    final raw = prefs.getString(_userCacheKey(uid));
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        _apply(decoded);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> clearCacheForUser(String uid) async {
+    await prefs.remove(_userCacheKey(uid));
   }
 
   Map<String, String>? tahapanWorkdayFor(DateTime day) {
@@ -226,6 +253,10 @@ class AppStore extends ChangeNotifier {
     _revision = nextRev;
     _committed = jsonDecode(jsonEncode(result['data'])) as Map<String, dynamic>;
     _apply(_committed!);
+    final uid = currentUser?.uid;
+    if (uid != null && uid.isNotEmpty) {
+      prefs.setString(_userCacheKey(uid), jsonEncode(_committed));
+    }
     notifyListeners();
   }
 

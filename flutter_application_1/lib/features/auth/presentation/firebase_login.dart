@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/data/app_store.dart';
+import '../../../core/theme/colors.dart';
 import '../application/auth_controller.dart';
 import 'widgets/login_panel.dart';
 import 'widgets/signup_panel.dart';
@@ -56,6 +57,11 @@ class _FirebaseLoginState extends State<FirebaseLogin>
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
     builder: (context, _) {
+      if (controller.restoringSession &&
+          controller.store == null &&
+          controller.profile == null) {
+        return const _SessionRestoringScreen();
+      }
       final profile = controller.profile;
       if (controller.hasPendingVerification &&
           !controller.viewingLoginWhilePending) {
@@ -141,5 +147,79 @@ class _FirebaseLoginState extends State<FirebaseLogin>
             : null,
       );
     },
+  );
+}
+
+class _SessionRestoringScreen extends StatelessWidget {
+  const _SessionRestoringScreen();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: navyDark,
+    body: SafeArea(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 72,
+                height: 72,
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.25),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: ClipOval(
+                  child: Image.asset(
+                    'assets/images/logo_kpu_sulut_circle.png',
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => const Icon(
+                      Icons.how_to_vote_rounded,
+                      color: kpuRed,
+                      size: 36,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'Presensi KPU Sulut',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Memulihkan sesi akun Anda...',
+                style: TextStyle(
+                  color: Color(0xFFCBD5E1),
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 22),
+              const SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.6,
+                  color: kpuRed,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
   );
 }

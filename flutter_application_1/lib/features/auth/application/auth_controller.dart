@@ -22,6 +22,9 @@ class AuthController extends ChangeNotifier {
   final FirebaseAuth auth;
   final FirebaseFirestore firestore;
 
+  static const String _cachedProfileKey = 'kpu_session_profile_v1';
+  static const String _cachedUidKey = 'kpu_session_uid_v1';
+
   AuthController({
     required this.prefs,
     FirebaseAuth? auth,
@@ -29,16 +32,24 @@ class AuthController extends ChangeNotifier {
   }) : auth = auth ?? FirebaseAuth.instance,
        firestore = firestore ?? FirebaseFirestore.instance {
     _subscription = this.auth.authStateChanges().listen((user) {
-      if (user == null && (store != null || profile != null)) {
-        _stopHeartbeat();
-        _clearStore();
-        profile = null;
-        viewingLoginWhilePending = false;
-        if (!busy) error = 'Sesi berakhir. Silakan masuk kembali.';
-        _notify();
+      if (user == null) {
+        if (store != null || profile != null) {
+          _stopHeartbeat();
+          _clearStore();
+          unawaited(_clearCachedSession());
+          profile = null;
+          viewingLoginWhilePending = false;
+          if (!busy) error = 'Sesi berakhir. Silakan masuk kembali.';
+          _notify();
+        }
+      } else if (store == null &&
+          profile == null &&
+          !busy &&
+          !_restoringInProgress) {
+        unawaited(_restoreSessionIfAny(explicitUser: user));
       }
     });
-    _restorePendingSessionIfAny();
+    unawaited(_restoreSessionIfAny());
   }
 
   late final StreamSubscription<User?> _subscription;
@@ -47,6 +58,8 @@ class AuthController extends ChangeNotifier {
   AppStore? store;
   UserProfile? profile;
   bool viewingLoginWhilePending = false;
+  bool restoringSession = true;
+  bool _restoringInProgress = false;
   String? notice;
   bool busy = false;
   String? error;
@@ -66,25 +79,166 @@ class AuthController extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> _restorePendingSessionIfAny() async {
+  Future<void> _saveCachedSession(UserProfile p) async {
     try {
-      final user = auth.currentUser;
-      if (user == null || profile != null) return;
-      final doc = await firestore
-          .collection('users')
-          .doc(user.uid)
-          .get(const GetOptions(source: Source.server));
-      final data = doc.data();
-      if (data == null) return;
-      data['uid'] = user.uid;
-      final restored = UserProfile.fromJson(data);
+      await prefs.setString(_cachedUidKey, p.uid);
+      await prefs.setString(_cachedProfileKey, jsonEncode(p.toJson()));
+    } catch (_) {}
+  }
+
+  Future<void> _clearCachedSession() async {
+    try {
+      final cachedUid = prefs.getString(_cachedUidKey);
+      if (cachedUid != null && cachedUid.isNotEmpty) {
+        await prefs.remove('kpu_workspace_cache_$cachedUid');
+      }
+      await prefs.remove(_cachedUidKey);
+      await prefs.remove(_cachedProfileKey);
+    } catch (_) {}
+  }
+
+  UserProfile? _loadCachedProfile(String uid) {
+    final cachedUid = prefs.getString(_cachedUidKey);
+    final raw = prefs.getString(_cachedProfileKey);
+    if (cachedUid != uid || raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        decoded['uid'] = uid;
+        return UserProfile.fromJson(decoded);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  bool _isRevokedAuthError(FirebaseAuthException e) {
+    final code = e.code.toLowerCase();
+    return code == 'user-disabled' ||
+        code == 'user-not-found' ||
+        code == 'user-token-expired' ||
+        code == 'invalid-user-token' ||
+        code == 'requires-recent-login' ||
+        code == 'user-mismatch';
+  }
+
+  /// Automatically restores an existing persisted Firebase Auth session on cold start
+  /// so employees stay signed in after closing and reopening the APK.
+  Future<void> _restoreSessionIfAny({User? explicitUser}) async {
+    if (_restoringInProgress || busy || _disposed) return;
+    if (store != null && profile != null) {
+      if (restoringSession) {
+        restoringSession = false;
+        _notify();
+      }
+      return;
+    }
+
+    _restoringInProgress = true;
+    restoringSession = true;
+    _notify();
+
+    try {
+      User? user = explicitUser ?? auth.currentUser;
+      if (user == null) {
+        try {
+          user = await auth
+              .authStateChanges()
+              .first
+              .timeout(const Duration(seconds: 2));
+        } catch (_) {
+          user = auth.currentUser;
+        }
+      }
+      if (_disposed || busy) return;
+      if (user == null) {
+        await _clearCachedSession();
+        return;
+      }
+
+      // Verify session token with server when online; tolerate transient offline launch.
+      try {
+        await user.getIdTokenResult(true).timeout(const Duration(seconds: 10));
+      } on FirebaseAuthException catch (e) {
+        if (_isRevokedAuthError(e)) {
+          await auth.signOut().catchError((_) {});
+          await _clearCachedSession();
+          error = 'Sesi berakhir atau akun dinonaktifkan. Silakan masuk kembali.';
+          return;
+        }
+      } catch (_) {
+        // Offline / slow network: continue using cached Firestore/SharedPreferences session.
+      }
+      if (_disposed || busy) return;
+
+      UserProfile? restored;
+      var serverConfirmedMissing = false;
+      try {
+        final doc = await firestore
+            .collection('users')
+            .doc(user.uid)
+            .get(const GetOptions(source: Source.server))
+            .timeout(const Duration(seconds: 10));
+        final data = doc.data();
+        if (data == null) {
+          serverConfirmedMissing = true;
+        } else {
+          data['uid'] = user.uid;
+          restored = UserProfile.fromJson(data);
+        }
+      } catch (_) {
+        // Server unreachable -> try Firestore local cache, then SharedPreferences cache.
+        try {
+          final cachedDoc = await firestore
+              .collection('users')
+              .doc(user.uid)
+              .get(const GetOptions(source: Source.cache));
+          final data = cachedDoc.data();
+          if (data != null) {
+            data['uid'] = user.uid;
+            restored = UserProfile.fromJson(data);
+          }
+        } catch (_) {}
+        restored ??= _loadCachedProfile(user.uid);
+      }
+      if (_disposed || busy) return;
+
+      if (serverConfirmedMissing || restored == null) {
+        if (serverConfirmedMissing) {
+          await auth.signOut().catchError((_) {});
+          await _clearCachedSession();
+          error =
+              'Profil akun tidak ditemukan. Hubungi Administrator Sekretariat KPU Sulut.';
+        }
+        return;
+      }
+
       if (restored.isPendingVerification || restored.isRejectedVerification) {
         profile = restored;
         viewingLoginWhilePending = true;
-        _notify();
+        await _saveCachedSession(restored);
+        return;
       }
+
+      if (!restored.active) {
+        await auth.signOut().catchError((_) {});
+        await _clearCachedSession();
+        profile = null;
+        error =
+            'Akun belum aktif atau dinonaktifkan. Hubungi Administrator Sekretariat KPU Sulut.';
+        return;
+      }
+
+      await _connectActiveProfile(
+        user,
+        restored,
+        allowOfflineFallback: true,
+      );
     } catch (_) {
-      // Non-blocking startup check
+      // Non-blocking startup fallback: keep app responsive.
+    } finally {
+      _restoringInProgress = false;
+      restoringSession = false;
+      _notify();
     }
   }
 
@@ -231,12 +385,17 @@ class AuthController extends ChangeNotifier {
         code == 'internal';
   }
 
-  Future<void> _connectActiveProfile(User user, UserProfile loadedProfile) async {
+  Future<void> _connectActiveProfile(
+    User user,
+    UserProfile loadedProfile, {
+    bool allowOfflineFallback = false,
+  }) async {
     profile = loadedProfile;
     viewingLoginWhilePending = false;
+    await _saveCachedSession(loadedProfile);
     if (profile!.mustChangePassword) return;
 
-    await setPresence(true);
+    unawaited(setPresence(true));
     _startHeartbeat();
 
     final repository = EmployeeWorkspaceRepository(
@@ -244,8 +403,12 @@ class AuthController extends ChangeNotifier {
       uid: user.uid,
       nip: profile!.nip,
     );
-    final loaded = await AppStore.connect(prefs, repository);
-    loaded.currentUser = profile;
+    final loaded = await AppStore.connect(
+      prefs,
+      repository,
+      initialUser: profile,
+      allowOfflineFallback: allowOfflineFallback,
+    );
 
     if (_disposed) {
       loaded.dispose();
@@ -574,6 +737,7 @@ class AuthController extends ChangeNotifier {
       }
 
       profile = profile!.copyWith(hasPin: true);
+      await _saveCachedSession(profile!);
       if (store != null) {
         store!.currentUser = profile;
         await store!.refresh();
@@ -608,6 +772,7 @@ class AuthController extends ChangeNotifier {
         });
       }
       _stopHeartbeat();
+      await _clearCachedSession();
       await auth.signOut();
       profile = null;
       viewingLoginWhilePending = false;
@@ -627,6 +792,7 @@ class AuthController extends ChangeNotifier {
     try {
       _stopHeartbeat();
       await setPresence(false);
+      await _clearCachedSession();
       await auth.signOut();
       _clearStore();
       profile = null;

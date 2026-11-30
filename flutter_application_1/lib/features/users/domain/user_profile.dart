@@ -146,6 +146,24 @@ class UserProfile {
     return department?.name ?? role.label;
   }
 
+  Map<String, dynamic> toJson() => {
+    'uid': uid,
+    'nip': nip,
+    'name': name,
+    'role': role.id,
+    'departmentId': departmentId,
+    'subdepartmentId': subdepartmentId,
+    'positionLabel': positionLabel,
+    'wfhGroup': wfhGroup,
+    'isAdmin': isAdmin,
+    'active': active,
+    'mustChangePassword': mustChangePassword,
+    'hasPin': hasPin,
+    'isOnline': isOnline,
+    'approvalStatus': approvalStatus,
+    'rejectionReason': rejectionReason,
+  };
+
   UserProfile copyWith({
     String? nip,
     bool? hasPin,

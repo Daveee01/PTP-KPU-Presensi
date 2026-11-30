@@ -62,9 +62,12 @@ test('presensi blocks direct client writes; requests enforce owner-create and ad
   const reqPayload={
     uid:'employee',nip:'199001012020011001',name:'Pegawai Uji',unit:'Keuangan',
     type:'Cuti Tahunan',startDate:'2026-11-27',endDate:'2026-11-28',daysCount:2,
-    reason:'Acara keluarga resmi',status:'Menunggu',createdAt:serverTimestamp(),
+    reason:'Acara keluarga resmi',attachmentUrl:'https://ptp-kpu-presensi-admin-dashboard.vercel.app/api/attachments/test-id',
+    status:'Menunggu',createdAt:serverTimestamp(),
   };
   await assertSucceeds(setDoc(doc(empDb,'requests/req-1'),reqPayload));
+  const {attachmentUrl: _omitted, ...noAttachPayload} = reqPayload;
+  await assertFails(setDoc(doc(empDb,'requests/req-no-attach'),noAttachPayload));
   await assertFails(setDoc(doc(empDb,'requests/req-bad'),{...reqPayload,status:'Disetujui'}));
   await assertFails(updateDoc(doc(empDb,'requests/req-1'),{status:'Disetujui',reviewedBy:'employee',reviewedAt:serverTimestamp()}));
   await assertSucceeds(updateDoc(doc(admDb,'requests/req-1'),{status:'Disetujui',reviewNote:'Disetujui Kasubag',reviewedBy:'admin-user',reviewedAt:serverTimestamp()}));
