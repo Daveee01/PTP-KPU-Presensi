@@ -12,7 +12,7 @@ import {
   AlertCircle,
   MapPin,
   Clock,
-  Coins,
+  ClipboardCheck,
   FileCheck2,
 } from 'lucide-react';
 
@@ -100,13 +100,13 @@ export default function AdminLoginPage() {
         {/* Left Institutional Context */}
         <section className="lg:col-span-7 space-y-6 max-w-xl">
           <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-white tracking-[-0.025em] leading-[1.15]">
-            Sistem Presensi &amp; Tunjangan Kinerja KPU Sulawesi Utara
+            Sistem Presensi Pegawai KPU Sulawesi Utara
           </h1>
 
           <p className="text-sm sm:text-base text-slate-200 leading-relaxed">
             Pusat kendali kehadiran aparatur Sekretariat KPU Provinsi Sulawesi Utara — memantau
             presensi WFO/WFH berbasis geofencing, verifikasi izin &amp; cuti, serta rekapitulasi
-            tunjangan kinerja secara terpadu.
+            kehadiran secara terpadu.
           </p>
 
           <dl className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-white/15">
@@ -116,7 +116,7 @@ export default function AdminLoginPage() {
                 Presensi WITA Real-Time
               </dt>
               <dd className="text-xs text-slate-300 leading-relaxed">
-                Pencatatan waktu server UTC+8 dengan validasi radius kantor dan bukti foto.
+                Pencatatan waktu server UTC+8 dengan validasi radius kantor dan biometrik/PIN.
               </dd>
             </div>
             <div className="space-y-1.5">
@@ -125,16 +125,16 @@ export default function AdminLoginPage() {
                 Persetujuan Izin &amp; Cuti
               </dt>
               <dd className="text-xs text-slate-300 leading-relaxed">
-                Tinjauan pengajuan multi-hari terhubung langsung ke aplikasi pegawai.
+                Tinjauan pengajuan multi-hari dan bukti lampiran terhubung ke aplikasi pegawai.
               </dd>
             </div>
             <div className="space-y-1.5">
               <dt className="flex items-center gap-2 text-xs font-semibold text-white">
-                <Coins className="w-4 h-4 text-amber-300 shrink-0" />
-                Kalkulasi Tukin Resmi
+                <ClipboardCheck className="w-4 h-4 text-amber-300 shrink-0" />
+                Rekap &amp; Ekspor CSV
               </dt>
               <dd className="text-xs text-slate-300 leading-relaxed">
-                Mengacu Perpres 126/2017 &amp; Perpres 11/2016 (40% disiplin + 60% SKP).
+                Rekapitulasi kehadiran harian/bulanan lengkap beserta jam masuk, pulang, dan durasi kerja.
               </dd>
             </div>
           </dl>

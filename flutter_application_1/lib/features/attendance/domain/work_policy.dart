@@ -45,6 +45,10 @@ class WorkHoursConfig {
 }
 
 class WorkPolicy {
+  /// Grace window (in minutes) after official check-out time during which employees
+  /// who already checked in can still record check-out (2 hours: 18:00 Mon–Thu / 18:30 Fri).
+  static const int checkOutGraceMinutes = 120;
+
   /// Default schedule check (backwards-compatible helper).
   static bool isWfh(DateTime day, bool eligible) =>
       (day.weekday == DateTime.tuesday || day.weekday == DateTime.friday) &&
@@ -81,6 +85,47 @@ class WorkPolicy {
         ? config.endMinuteFri
         : config.endMinuteMonThu,
   );
+
+  /// Latest allowed check-out timestamp (official end + 2h grace, capped at 23:59).
+  static DateTime checkOutDeadline(
+    DateTime day, {
+    WorkHoursConfig config = const WorkHoursConfig(),
+  }) {
+    final endDt = end(day, config: config);
+    final totalMin = min(
+      23 * 60 + 59,
+      endDt.hour * 60 + endDt.minute + checkOutGraceMinutes,
+    );
+    return DateTime(
+      day.year,
+      day.month,
+      day.day,
+      totalMin ~/ 60,
+      totalMin % 60,
+    );
+  }
+
+  /// True once current WITA time has passed the workday end (check-in is closed).
+  static bool isPastCheckInCutoff(
+    DateTime now, {
+    WorkHoursConfig config = const WorkHoursConfig(),
+  }) {
+    final endDt = end(now, config: config);
+    final nowMin = now.hour * 60 + now.minute;
+    final endMin = endDt.hour * 60 + endDt.minute;
+    return nowMin > endMin;
+  }
+
+  /// True once current WITA time has passed the check-out grace deadline (end + 2h).
+  static bool isPastCheckOutCutoff(
+    DateTime now, {
+    WorkHoursConfig config = const WorkHoursConfig(),
+  }) {
+    final limitDt = checkOutDeadline(now, config: config);
+    final nowMin = now.hour * 60 + now.minute;
+    final limitMin = limitDt.hour * 60 + limitDt.minute;
+    return nowMin > limitMin;
+  }
 
   static int lateMinutes(
     DateTime entered, {

@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 import '../core/data/app_store.dart';
 import '../core/ui/components.dart';
-import '../features/allowance/presentation/employee_tukin_tab.dart';
 import '../features/attendance/presentation/employee_attendance_page.dart';
 import '../features/leave/presentation/employee_leave_tab.dart';
 import '../features/profile/presentation/employee_profile_tab.dart';
 
-/// Employee-only mobile shell with SafeArea header and thumb-friendly 5-tab Bottom Navigation.
+/// Employee-only mobile shell with SafeArea header and thumb-friendly 4-tab Bottom Navigation.
 /// Admin portal lives exclusively in `admin-dashboard/` (Next.js).
 class Workspace extends StatefulWidget {
   final AppStore store;
@@ -64,8 +63,7 @@ class _WorkspaceState extends State<Workspace> {
               onNavigate: (i) => setState(() => _tabIndex = i),
             ),
           2 => EmployeeLeaveTab(store: store, onRefresh: _refresh),
-          3 => EmployeeTukinTab(store: store, onRefresh: _refresh),
-          4 => EmployeeProfileTab(store: store, onLogout: widget.onLogout),
+          3 => EmployeeProfileTab(store: store, onLogout: widget.onLogout),
           _ => EmployeeAttendancePage(
               store: store,
               page: 0,
@@ -138,7 +136,7 @@ class _WorkspaceState extends State<Workspace> {
                           icon: const Icon(Icons.refresh_rounded, color: inkSecondary, size: 21),
                         ),
                         GestureDetector(
-                          onTap: () => setState(() => _tabIndex = 4),
+                          onTap: () => setState(() => _tabIndex = 3),
                           child: avatar(userName, radius: 17),
                         ),
                       ],
@@ -186,11 +184,6 @@ class _WorkspaceState extends State<Workspace> {
                     child: const Icon(Icons.event_note_rounded),
                   ),
                   label: 'Izin & Cuti',
-                ),
-                const NavigationDestination(
-                  icon: Icon(Icons.account_balance_wallet_outlined),
-                  selectedIcon: Icon(Icons.account_balance_wallet_rounded),
-                  label: 'Tukin',
                 ),
                 const NavigationDestination(
                   icon: Icon(Icons.person_outline_rounded),

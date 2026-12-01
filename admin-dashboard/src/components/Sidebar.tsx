@@ -11,7 +11,6 @@ import {
   Settings,
   Menu,
   X,
-  Coins,
   LogOut,
   KeyRound,
 } from 'lucide-react';
@@ -55,7 +54,6 @@ export default function Sidebar() {
       badge: pendingVerificationsCount,
     },
     { label: 'Izin & Cuti', href: '/izin', icon: CalendarDays, badge: pendingRequestsCount },
-    { label: 'Tunjangan Kinerja', href: '/tukin', icon: Coins },
     { label: 'Pengaturan', href: '/pengaturan', icon: Settings },
   ];
 

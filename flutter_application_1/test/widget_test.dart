@@ -30,7 +30,7 @@ void main() {
   }
 
   testWidgets(
-    'Employee shell renders 5 bottom tabs, enforces attachment & overlap rules, and shows Tukin on mobile',
+    'Employee shell renders 4 bottom tabs and enforces attachment & overlap rules on mobile',
     (tester) async {
       await launch(tester, const Size(390, 844));
       expect(find.text('Halo, Andreas Manoppo'), findsOneWidget);
@@ -91,13 +91,6 @@ void main() {
       await tester.tap(find.text('Batal'));
       await tester.pumpAndSettle();
 
-      // Navigate to Tukin tab
-      await tester.tap(find.text('Tukin'));
-      await tester.pump();
-      expect(find.text('Tunjangan Kinerja'), findsOneWidget);
-      expect(find.text('Estimasi Tukin Diterima'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-
       // Navigate to Profil tab
       await tester.tap(find.text('Profil'));
       await tester.pump();
@@ -119,8 +112,8 @@ void main() {
     expect(find.text('Presensi'), findsOneWidget);
     expect(find.text('Riwayat'), findsOneWidget);
     expect(find.text('Izin & Cuti'), findsOneWidget);
-    expect(find.text('Tukin'), findsOneWidget);
     expect(find.text('Profil'), findsOneWidget);
+    expect(find.text('Tukin'), findsNothing);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox());

@@ -5,9 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_application_1/core/data/app_store.dart';
 import 'package:flutter_application_1/core/theme/app_theme.dart';
-import 'package:flutter_application_1/features/allowance/domain/tukin_calculator.dart';
-import 'package:flutter_application_1/features/allowance/presentation/employee_tukin_tab.dart';
-import 'package:flutter_application_1/features/attendance/domain/attendance.dart';
+import 'package:flutter_application_1/features/attendance/domain/work_policy.dart';
 import 'package:flutter_application_1/features/attendance/presentation/widgets/attendance_flow_dialog.dart';
 import 'package:flutter_application_1/features/attendance/presentation/widgets/office_geofence_map.dart';
 import 'package:flutter_application_1/features/leave/domain/leave_quota.dart';
@@ -441,94 +439,19 @@ void main() {
     );
   });
 
-  test('calculateEmployeeMonthlyTukin matches admin policy for TL, compensation, PSW, TAP, leave, holidays, and alpha', () {
-    const user = UserProfile(
-      uid: 'u1',
-      nip: '199505152022031001',
-      name: 'Staf Uji',
-      role: JobRole.staff,
-      departmentId: 'keuangan_umum_logistik',
-      subdepartmentId: 'keuangan',
-      positionLabel: 'Staf Pelaksana',
-      mustChangePassword: false,
-      hasPin: true,
-    );
+  test('WorkPolicy enforces check-in end-of-workday cutoff and 2-hour check-out grace period', () {
+    // Thursday (Mon–Thu: end 16:00, check-out grace deadline 18:00)
+    expect(WorkPolicy.isPastCheckInCutoff(DateTime(2026, 11, 26, 16, 0)), isFalse);
+    expect(WorkPolicy.isPastCheckInCutoff(DateTime(2026, 11, 26, 16, 1)), isTrue);
+    expect(WorkPolicy.checkOutDeadline(DateTime(2026, 11, 26)), DateTime(2026, 11, 26, 18, 0));
+    expect(WorkPolicy.isPastCheckOutCutoff(DateTime(2026, 11, 26, 18, 0)), isFalse);
+    expect(WorkPolicy.isPastCheckOutCutoff(DateTime(2026, 11, 26, 18, 1)), isTrue);
 
-    // Week of Nov 2–6, 2026 (Mon–Fri = 5 workdays), cutoff = 2026-11-06
-    final records = [
-      // Mon Nov 2: on time 07:55 - 16:05 -> 0%
-      Attendance('Staf Uji', 'Keuangan', 'WFO', DateTime(2026, 11, 2, 7, 55), DateTime(2026, 11, 2, 16, 5)),
-      // Tue Nov 3: late 15 min (08:15), leaves 16:00 (not compensated) -> TL1 = 0.5%
-      Attendance('Staf Uji', 'Keuangan', 'WFH', DateTime(2026, 11, 3, 8, 15), DateTime(2026, 11, 3, 16, 0)),
-      // Wed Nov 4: missed check-out (past day) -> TAP = 1.5%
-      Attendance('Staf Uji', 'Keuangan', 'WFO', DateTime(2026, 11, 4, 8, 0), null),
-      // Fri Nov 6 (today): on time check-in, still working -> 0%
-      Attendance('Staf Uji', 'Keuangan', 'WFH', DateTime(2026, 11, 6, 7, 50), null),
-    ];
-    // Thu Nov 5: Approved leave -> NOT alpha (0%)
-    final requests = [
-      LeaveRequest('Staf Uji', 'Cuti Sakit', 'Demam', '2026-11-05', 'Disetujui', 'r1', 'u1', user.nip, 'Keuangan', '2026-11-05', 1),
-    ];
-
-    final res = calculateEmployeeMonthlyTukin(
-      user: user,
-      records: records,
-      requests: requests,
-      holidays: const [],
-      year: 2026,
-      month: 11,
-      todayWitaKey: '2026-11-06',
-    );
-
-    // Staf Pelaksana = 1045 * 2800 = 2,926,000
-    expect(res.baseTukin, 2926000);
-    expect(res.workdaysCount, 5);
-    expect(res.presentDays, 4);
-    expect(res.approvedLeaveDays, 1);
-    expect(res.alphaDays, 0);
-    expect(res.lateDays, 1);
-    expect(res.missedCheckOutDays, 1);
-    expect(res.deductionPercent, 2.0); // 0.5% + 1.5%
-    expect(res.deductionAmount, (2926000 * 0.02).round());
-    expect(res.totalReceived, 2926000 - res.deductionAmount);
-    expect(formatRupiah(2926000), 'Rp 2.926.000');
-  });
-
-  testWidgets('EmployeeTukinTab renders personal Tukin breakdown cleanly at 390px', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-    final store = AppStore(prefs)
-      ..currentUser = const UserProfile(
-        uid: 'u1',
-        nip: '199505152022031001',
-        name: 'Staf Uji',
-        role: JobRole.kepalaSubBagian,
-        departmentId: 'keuangan_umum_logistik',
-        subdepartmentId: 'keuangan',
-        positionLabel: 'Kepala Subbagian',
-        mustChangePassword: false,
-        hasPin: true,
-      );
-
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildAppTheme(),
-        home: Scaffold(
-          body: EmployeeTukinTab(store: store, onRefresh: () async {}),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Tunjangan Kinerja'), findsOneWidget);
-    expect(find.text('Estimasi Tukin Diterima'), findsOneWidget);
-    expect(find.text('Kelas 9'), findsWidgets);
-    expect(find.text('Rekap Disiplin & Potongan'), findsOneWidget);
-    expect(tester.takeException(), isNull);
+    // Friday (end 16:30, check-out grace deadline 18:30)
+    expect(WorkPolicy.isPastCheckInCutoff(DateTime(2026, 11, 27, 16, 30)), isFalse);
+    expect(WorkPolicy.isPastCheckInCutoff(DateTime(2026, 11, 27, 16, 31)), isTrue);
+    expect(WorkPolicy.checkOutDeadline(DateTime(2026, 11, 27)), DateTime(2026, 11, 27, 18, 30));
+    expect(WorkPolicy.isPastCheckOutCutoff(DateTime(2026, 11, 27, 18, 30)), isFalse);
+    expect(WorkPolicy.isPastCheckOutCutoff(DateTime(2026, 11, 27, 18, 31)), isTrue);
   });
 }

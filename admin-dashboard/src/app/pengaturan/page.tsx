@@ -721,8 +721,8 @@ export default function PengaturanPage() {
                 Kalender Hari Libur Nasional &amp; Cuti Bersama
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Tanggal yang didaftarkan tidak dihitung sebagai Alpha pada Tukin dan menonaktifkan
-                presensi harian
+                Tanggal yang didaftarkan akan menonaktifkan presensi harian (kecuali saat Mode
+                Tahapan aktif)
               </p>
             </div>
 

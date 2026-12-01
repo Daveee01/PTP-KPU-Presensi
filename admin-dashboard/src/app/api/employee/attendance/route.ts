@@ -3,7 +3,14 @@ import { scryptSync, timingSafeEqual } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminAuth, adminDb } from '@/lib/firebase-admin';
 import { resolveEmployeeWfhDays, resolveUnitDisplay } from '@/lib/constants';
-import { DEFAULT_WORK_HOURS } from '@/lib/attendance-policy';
+import {
+  CHECK_OUT_GRACE_MINUTES,
+  DEFAULT_WORK_HOURS,
+  formatMinutesClock,
+  getWorkdayEndMinutes,
+  isPastCheckInCutoff,
+  isPastCheckOutCutoff,
+} from '@/lib/attendance-policy';
 
 const WITA_OFFSET_MS = 8 * 60 * 60 * 1000;
 const DAY_NAMES_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -250,6 +257,16 @@ export async function POST(req: NextRequest) {
           { status: 409 }
         );
       }
+      if (isPastCheckInCutoff(wita, wh)) {
+        const endClock = formatMinutesClock(getWorkdayEndMinutes(wita.weekday, wh));
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Jam kerja hari ini telah berakhir (batas absen masuk pk. ${endClock} WITA). Presensi masuk sudah ditutup.`,
+          },
+          { status: 400 }
+        );
+      }
       const startCutoffMin = wh.startHour * 60 + wh.startMinute + (wh.toleranceMinutes || 0);
       const lateMinutes = Math.max(0, wita.hour * 60 + wita.minute - startCutoffMin);
       const status = lateMinutes > 0 ? 'Terlambat' : 'Tepat Waktu';
@@ -308,6 +325,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { success: false, message: 'Anda sudah mencatat presensi pulang hari ini.' },
         { status: 409 }
+      );
+    }
+    if (isPastCheckOutCutoff(wita, wh)) {
+      const maxOutClock = formatMinutesClock(
+        getWorkdayEndMinutes(wita.weekday, wh) + CHECK_OUT_GRACE_MINUTES
+      );
+      return NextResponse.json(
+        {
+          success: false,
+          message: `Batas waktu presensi pulang hari ini telah berakhir (pk. ${maxOutClock} WITA). Silakan ajukan Koreksi Absen melalui menu Izin & Cuti.`,
+        },
+        { status: 400 }
       );
     }
 

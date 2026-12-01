@@ -126,6 +126,28 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
 
     final isCheckOut = _today != null;
 
+    // Enforce end-of-workday cutoff (Check-In closed past end; Check-Out closed past end + 2h)
+    if (!isCheckOut && WorkPolicy.isPastCheckInCutoff(_now, config: store.workHours)) {
+      final endClock = clockText(WorkPolicy.end(_now, config: store.workHours));
+      showMessage(
+        context,
+        'Jam kerja hari ini telah berakhir (batas absen masuk pk. $endClock WITA). Presensi masuk sudah ditutup.',
+        isError: true,
+      );
+      return;
+    }
+    if (isCheckOut && WorkPolicy.isPastCheckOutCutoff(_now, config: store.workHours)) {
+      final outLimitClock = clockText(
+        WorkPolicy.checkOutDeadline(_now, config: store.workHours),
+      );
+      showMessage(
+        context,
+        'Batas waktu presensi pulang hari ini telah berakhir (pk. $outLimitClock WITA). Silakan ajukan Koreksi Absen di menu Izin & Cuti.',
+        isError: true,
+      );
+      return;
+    }
+
     // Early-leave confirmation warning (PSW guard)
     if (isCheckOut) {
       final earlyMin = WorkPolicy.earlyLeaveMinutes(_now, config: store.workHours);
@@ -134,7 +156,7 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
           context,
           title: 'Konfirmasi Pulang Sebelum Waktunya',
           message:
-              'Waktu saat ini masih $earlyMin menit lebih awal dari jam pulang resmi (${clockText(WorkPolicy.end(_now, config: store.workHours))} WITA). Pulang cepat dapat memengaruhi komponen kehadiran Tukin. Lanjutkan absen keluar?',
+              'Waktu saat ini masih $earlyMin menit lebih awal dari jam pulang resmi (${clockText(WorkPolicy.end(_now, config: store.workHours))} WITA). Pulang lebih awal akan tercatat sebagai status Pulang Cepat. Lanjutkan absen keluar?',
           confirmLabel: 'Ya, Absen Keluar',
           destructive: true,
         );
@@ -261,6 +283,16 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
     final active = _today;
     final missedRecords = store.records.where((r) => r.isMissedCheckOut).toList();
     final endClock = clockText(WorkPolicy.end(_now, config: store.workHours));
+    final checkOutLimitClock = clockText(
+      WorkPolicy.checkOutDeadline(_now, config: store.workHours),
+    );
+    final pastCheckInCutoff =
+        active == null &&
+        WorkPolicy.isPastCheckInCutoff(_now, config: store.workHours);
+    final pastCheckOutCutoff =
+        active != null &&
+        active.exited == null &&
+        WorkPolicy.isPastCheckOutCutoff(_now, config: store.workHours);
     final startClock =
         '${store.workHours.startHour.toString().padLeft(2, '0')}:${store.workHours.startMinute.toString().padLeft(2, '0')}';
 
@@ -298,7 +330,7 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
                   ),
                   const SizedBox(height: 6),
                   text(
-                    'Tanggal: ${missedRecords.take(3).map((r) => formatShortDateKey(dayKey(r.entered))).join(', ')}. Status "Tidak Absen Pulang" memotong 1,5% Tukin.',
+                    'Tanggal: ${missedRecords.take(3).map((r) => formatShortDateKey(dayKey(r.entered))).join(', ')}. Tercatat "Tidak Absen Pulang" — silakan ajukan koreksi absen bila diperlukan.',
                     size: 12,
                     color: inkSecondary,
                   ),
@@ -647,6 +679,40 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
                   ),
                   const SizedBox(height: 18),
 
+                  // End-of-workday closed notice
+                  if (isAttendanceOpen && (pastCheckInCutoff || pastCheckOutCutoff)) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: dangerBg,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: dangerBorder),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.schedule_outlined,
+                            size: 16,
+                            color: danger,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: text(
+                              pastCheckInCutoff
+                                  ? 'Jam kerja hari ini telah berakhir (pk. $endClock WITA). Presensi masuk sudah ditutup.'
+                                  : 'Batas waktu presensi pulang hari ini telah berakhir (pk. $checkOutLimitClock WITA). Ajukan Koreksi Absen di menu Izin & Cuti.',
+                              size: 11.5,
+                              color: danger,
+                              weight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+
                   // Primary Check-In / Out CTA
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
@@ -655,7 +721,9 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
                     ),
                     onPressed: (_busy ||
                             active?.exited != null ||
-                            !isAttendanceOpen)
+                            !isAttendanceOpen ||
+                            pastCheckInCutoff ||
+                            pastCheckOutCutoff)
                         ? null
                         : () => _handleCheckInOrOut(isWfh),
                     icon: _busy
@@ -668,7 +736,9 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
                             ),
                           )
                         : Icon(
-                            active == null
+                            (pastCheckInCutoff || pastCheckOutCutoff)
+                                ? Icons.lock_clock_outlined
+                                : active == null
                                 ? Icons.login_rounded
                                 : active.exited == null
                                 ? Icons.logout_rounded
@@ -678,6 +748,10 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
                     label: Text(
                       _busy
                           ? 'Mengirim ke Server...'
+                          : pastCheckInCutoff
+                          ? 'Jam Kerja Berakhir (Absen Ditutup)'
+                          : pastCheckOutCutoff
+                          ? 'Batas Absen Pulang Berakhir'
                           : active == null
                           ? 'Presensi Masuk Sekarang'
                           : active.exited == null
@@ -688,8 +762,8 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
                   const SizedBox(height: 10),
                   text(
                     isWfh
-                        ? 'Alur WFH: Validasi radius dinonaktifkan • Verifikasi biometrik/PIN dengan waktu server WITA.'
-                        : 'Alur WFO: Verifikasi GPS radius kantor + biometrik/PIN.',
+                        ? 'Alur WFH: Validasi radius dinonaktifkan • Batas pulang pk. $checkOutLimitClock WITA.'
+                        : 'Alur WFO: Verifikasi GPS radius kantor + biometrik/PIN • Batas pulang pk. $checkOutLimitClock WITA.',
                     size: 11.5,
                     color: muted,
                     textAlign: TextAlign.center,

@@ -9,6 +9,8 @@ import {
   haversineMeters,
   computeWorkedMinutes,
   evaluateAttendanceStatus,
+  isPastCheckInCutoff,
+  isPastCheckOutCutoff,
 } from '../src/attendance_service.js';
 
 function createFakeDb(initialDocs = {}) {
@@ -287,6 +289,44 @@ test('attendance_service enforces WITA server time, holidays, geofence, WFH sche
   });
   assert.equal(tahapanWfhRes.mode, 'WFH');
   assert.equal(tahapanWfhRes.dateKey, '2026-12-25');
+
+  // Work-hours cutoff checks: Mon-Thu check_in <= 16:00, check_out <= 18:00; Fri <= 16:30 / <= 18:30
+  assert.equal(isPastCheckInCutoff({ weekday: 4, hour: 16, minute: 0 }), false);
+  assert.equal(isPastCheckInCutoff({ weekday: 4, hour: 16, minute: 1 }), true);
+  assert.equal(isPastCheckOutCutoff({ weekday: 4, hour: 18, minute: 0 }), false);
+  assert.equal(isPastCheckOutCutoff({ weekday: 4, hour: 18, minute: 1 }), true);
+  assert.equal(isPastCheckInCutoff({ weekday: 5, hour: 16, minute: 30 }), false);
+  assert.equal(isPastCheckInCutoff({ weekday: 5, hour: 16, minute: 31 }), true);
+  assert.equal(isPastCheckOutCutoff({ weekday: 5, hour: 18, minute: 30 }), false);
+  assert.equal(isPastCheckOutCutoff({ weekday: 5, hour: 18, minute: 31 }), true);
+
+  // Check-in past 16:00 on a Monday (2026-11-30 16:05 WITA = 08:05 UTC) is rejected
+  const svcPastIn = createAttendanceService({
+    db,
+    clock: () => new Date('2026-11-30T08:05:00.000Z'),
+    fieldValue: fakeFieldValue,
+  });
+  await assert.rejects(
+    svcPastIn.recordAttendance({
+      ...authReq,
+      data: { action: 'check_in', authMethod: 'biometric', latitude: 1.4748, longitude: 124.8421, accuracyMeters: 10 },
+    }),
+    (e) => e.code === 'failed-precondition'
+  );
+
+  // Check-out past 18:30 on Friday Tahapan (2026-12-25 18:35 WITA = 10:35 UTC) is rejected
+  const svcPastOut = createAttendanceService({
+    db,
+    clock: () => new Date('2026-12-25T10:35:00.000Z'),
+    fieldValue: fakeFieldValue,
+  });
+  await assert.rejects(
+    svcPastOut.recordAttendance({
+      ...authReq,
+      data: { action: 'check_out', authMethod: 'biometric' },
+    }),
+    (e) => e.code === 'failed-precondition'
+  );
 });
 
 test('user_service rejects missing sessionVersion and allows admin deactivation', async () => {

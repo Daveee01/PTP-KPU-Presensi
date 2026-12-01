@@ -20,7 +20,7 @@ const jetBrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: 'Sistem Presensi KPU Sulawesi Utara — Portal Administrator',
   description:
-    'Portal kendali kehadiran pegawai, verifikasi geofencing, persetujuan izin & cuti, dan kalkulasi tunjangan kinerja KPU Provinsi Sulawesi Utara.',
+    'Portal kendali kehadiran pegawai, verifikasi geofencing, persetujuan izin & cuti, dan rekapitulasi presensi KPU Provinsi Sulawesi Utara.',
   icons: {
     icon: '/images/logo_kpu_sulut_circle.png',
     shortcut: '/images/logo_kpu_sulut_circle.png',
