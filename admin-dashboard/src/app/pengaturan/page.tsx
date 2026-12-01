@@ -707,10 +707,17 @@ export default function PengaturanPage() {
               </div>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600">
-              <span className="font-semibold text-slate-800">Waktu Istirahat / ISHOMA (otomatis dikecualikan):</span>{' '}
-              Senin–Kamis <strong className="text-slate-900">12:00–13:00 WITA</strong> (60 menit) • Jumat{' '}
-              <strong className="text-slate-900">11:30–13:30 WITA</strong> (120 menit).
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 space-y-1">
+              <p>
+                <span className="font-semibold text-slate-800">Waktu Istirahat / ISHOMA (otomatis dikecualikan):</span>{' '}
+                Senin–Kamis <strong className="text-slate-900">12:00–13:00 WITA</strong> (60 menit) • Jumat{' '}
+                <strong className="text-slate-900">11:30–13:30 WITA</strong> (120 menit).
+              </p>
+              <p>
+                <span className="font-semibold text-slate-800">Jendela Presensi Harian:</span>{' '}
+                Absen masuk dibuka <strong className="text-slate-900">06:00–09:00 WITA</strong> • Absen pulang ditutup{' '}
+                <strong className="text-slate-900">18:00 WITA</strong>.
+              </p>
             </div>
           </section>
 

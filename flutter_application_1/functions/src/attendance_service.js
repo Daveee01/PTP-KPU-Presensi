@@ -7,15 +7,9 @@ import { verifyStoredPin } from './pin_service.js';
 const WITA_OFFSET_MS = 8 * 60 * 60 * 1000;
 const DAY_NAMES_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const MAX_ACCEPTABLE_GPS_ACCURACY_METERS = 150;
-export const CHECK_OUT_GRACE_MINUTES = 120;
-
-export function getWorkdayEndMinutes(weekday, workHours = defaultWorkHours) {
-  const wh = { ...defaultWorkHours, ...(workHours || {}) };
-  const isFriday = weekday === 5;
-  return isFriday
-    ? wh.endHourFri * 60 + wh.endMinuteFri
-    : wh.endHourMonThu * 60 + wh.endMinuteMonThu;
-}
+export const CHECK_IN_OPEN_MINUTES = 6 * 60; // 06:00 WITA
+export const CHECK_IN_CLOSE_MINUTES = 9 * 60; // 09:00 WITA
+export const CHECK_OUT_CLOSE_MINUTES = 18 * 60; // 18:00 WITA
 
 export function formatMinutesClock(totalMinutes) {
   const clamped = Math.min(23 * 60 + 59, Math.max(0, totalMinutes));
@@ -24,18 +18,19 @@ export function formatMinutesClock(totalMinutes) {
   return `${h}:${m}`;
 }
 
-export function isPastCheckInCutoff(witaParts, workHours = defaultWorkHours) {
+export function isBeforeCheckInOpen(witaParts) {
   const nowMin = witaParts.hour * 60 + witaParts.minute;
-  return nowMin > getWorkdayEndMinutes(witaParts.weekday, workHours);
+  return nowMin < CHECK_IN_OPEN_MINUTES;
 }
 
-export function isPastCheckOutCutoff(witaParts, workHours = defaultWorkHours) {
+export function isPastCheckInCutoff(witaParts) {
   const nowMin = witaParts.hour * 60 + witaParts.minute;
-  const maxCheckOutMin = Math.min(
-    23 * 60 + 59,
-    getWorkdayEndMinutes(witaParts.weekday, workHours) + CHECK_OUT_GRACE_MINUTES
-  );
-  return nowMin > maxCheckOutMin;
+  return nowMin > CHECK_IN_CLOSE_MINUTES;
+}
+
+export function isPastCheckOutCutoff(witaParts) {
+  const nowMin = witaParts.hour * 60 + witaParts.minute;
+  return nowMin > CHECK_OUT_CLOSE_MINUTES;
 }
 
 export function toWitaParts(date) {
@@ -262,11 +257,19 @@ export function createAttendanceService({ db, clock = () => new Date(), fieldVal
           if (existing?.masukIso || existing?.masukAt) {
             throw new HttpsError('already-exists', 'Anda sudah mencatat presensi masuk hari ini.');
           }
-          if (isPastCheckInCutoff(wita, workHours)) {
-            const endClock = formatMinutesClock(getWorkdayEndMinutes(wita.weekday, workHours));
+          if (isBeforeCheckInOpen(wita)) {
+            const openClock = formatMinutesClock(CHECK_IN_OPEN_MINUTES);
+            const closeClock = formatMinutesClock(CHECK_IN_CLOSE_MINUTES);
             throw new HttpsError(
               'failed-precondition',
-              `Jam kerja hari ini telah berakhir (batas absen masuk pk. ${endClock} WITA). Presensi masuk sudah ditutup.`
+              `Presensi masuk belum dibuka. Presensi masuk dibuka mulai pk. ${openClock} WITA hingga pk. ${closeClock} WITA.`
+            );
+          }
+          if (isPastCheckInCutoff(wita)) {
+            const closeClock = formatMinutesClock(CHECK_IN_CLOSE_MINUTES);
+            throw new HttpsError(
+              'failed-precondition',
+              `Batas waktu presensi masuk hari ini telah berakhir (pk. ${closeClock} WITA). Presensi masuk sudah ditutup.`
             );
           }
           const evalRes = evaluateAttendanceStatus({ enteredDate: nowDate, workHours });
@@ -318,10 +321,8 @@ export function createAttendanceService({ db, clock = () => new Date(), fieldVal
           if (existing.keluarIso || existing.keluar) {
             throw new HttpsError('already-exists', 'Presensi keluar hari ini sudah tercatat.');
           }
-          if (isPastCheckOutCutoff(wita, workHours)) {
-            const maxOutClock = formatMinutesClock(
-              getWorkdayEndMinutes(wita.weekday, workHours) + CHECK_OUT_GRACE_MINUTES
-            );
+          if (isPastCheckOutCutoff(wita)) {
+            const maxOutClock = formatMinutesClock(CHECK_OUT_CLOSE_MINUTES);
             throw new HttpsError(
               'failed-precondition',
               `Batas waktu presensi pulang hari ini telah berakhir (pk. ${maxOutClock} WITA). Silakan ajukan Koreksi Absen melalui menu Izin & Cuti.`

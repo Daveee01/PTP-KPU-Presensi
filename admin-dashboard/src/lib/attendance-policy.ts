@@ -1,7 +1,9 @@
 import type { Attendance, WorkHoursPolicy } from '../types';
 
 export const WITA_OFFSET_MS = 8 * 60 * 60 * 1000;
-export const CHECK_OUT_GRACE_MINUTES = 120;
+export const CHECK_IN_OPEN_MINUTES = 6 * 60; // 06:00 WITA
+export const CHECK_IN_CLOSE_MINUTES = 9 * 60; // 09:00 WITA
+export const CHECK_OUT_CLOSE_MINUTES = 18 * 60; // 18:00 WITA
 
 export const DEFAULT_WORK_HOURS: WorkHoursPolicy = {
   startHour: 8,
@@ -167,22 +169,23 @@ export function formatMinutesClock(totalMinutes: number): string {
   return `${pad2(h)}:${pad2(m)}`;
 }
 
-export function isPastCheckInCutoff(
-  wita: Pick<WitaParts, 'weekday' | 'hour' | 'minute'>,
-  workHours: WorkHoursPolicy = DEFAULT_WORK_HOURS
+export function isBeforeCheckInOpen(
+  wita: Pick<WitaParts, 'hour' | 'minute'>
 ): boolean {
   const nowMin = wita.hour * 60 + wita.minute;
-  return nowMin > getWorkdayEndMinutes(wita.weekday, workHours);
+  return nowMin < CHECK_IN_OPEN_MINUTES;
+}
+
+export function isPastCheckInCutoff(
+  wita: Pick<WitaParts, 'hour' | 'minute'>
+): boolean {
+  const nowMin = wita.hour * 60 + wita.minute;
+  return nowMin > CHECK_IN_CLOSE_MINUTES;
 }
 
 export function isPastCheckOutCutoff(
-  wita: Pick<WitaParts, 'weekday' | 'hour' | 'minute'>,
-  workHours: WorkHoursPolicy = DEFAULT_WORK_HOURS
+  wita: Pick<WitaParts, 'hour' | 'minute'>
 ): boolean {
   const nowMin = wita.hour * 60 + wita.minute;
-  const maxCheckOutMin = Math.min(
-    23 * 60 + 59,
-    getWorkdayEndMinutes(wita.weekday, workHours) + CHECK_OUT_GRACE_MINUTES
-  );
-  return nowMin > maxCheckOutMin;
+  return nowMin > CHECK_OUT_CLOSE_MINUTES;
 }

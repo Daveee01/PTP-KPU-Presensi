@@ -439,19 +439,21 @@ void main() {
     );
   });
 
-  test('WorkPolicy enforces check-in end-of-workday cutoff and 2-hour check-out grace period', () {
-    // Thursday (Mon–Thu: end 16:00, check-out grace deadline 18:00)
-    expect(WorkPolicy.isPastCheckInCutoff(DateTime(2026, 11, 26, 16, 0)), isFalse);
-    expect(WorkPolicy.isPastCheckInCutoff(DateTime(2026, 11, 26, 16, 1)), isTrue);
+  test('WorkPolicy enforces check-in window (06:00–09:00) and check-out cutoff (18:00)', () {
+    // Before 06:00 -> not open yet; 06:00..09:00 -> open; > 09:00 -> closed
+    expect(WorkPolicy.isBeforeCheckInOpen(DateTime(2026, 11, 26, 5, 59)), isTrue);
+    expect(WorkPolicy.isBeforeCheckInOpen(DateTime(2026, 11, 26, 6, 0)), isFalse);
+    expect(WorkPolicy.checkInOpenTime(DateTime(2026, 11, 26)), DateTime(2026, 11, 26, 6, 0));
+    expect(WorkPolicy.checkInDeadline(DateTime(2026, 11, 26)), DateTime(2026, 11, 26, 9, 0));
+    expect(WorkPolicy.isPastCheckInCutoff(DateTime(2026, 11, 26, 9, 0)), isFalse);
+    expect(WorkPolicy.isPastCheckInCutoff(DateTime(2026, 11, 26, 9, 1)), isTrue);
+
+    // Check-out closes after 18:00 WITA (Mon–Thu and Friday alike)
     expect(WorkPolicy.checkOutDeadline(DateTime(2026, 11, 26)), DateTime(2026, 11, 26, 18, 0));
+    expect(WorkPolicy.checkOutDeadline(DateTime(2026, 11, 27)), DateTime(2026, 11, 27, 18, 0));
     expect(WorkPolicy.isPastCheckOutCutoff(DateTime(2026, 11, 26, 18, 0)), isFalse);
     expect(WorkPolicy.isPastCheckOutCutoff(DateTime(2026, 11, 26, 18, 1)), isTrue);
-
-    // Friday (end 16:30, check-out grace deadline 18:30)
-    expect(WorkPolicy.isPastCheckInCutoff(DateTime(2026, 11, 27, 16, 30)), isFalse);
-    expect(WorkPolicy.isPastCheckInCutoff(DateTime(2026, 11, 27, 16, 31)), isTrue);
-    expect(WorkPolicy.checkOutDeadline(DateTime(2026, 11, 27)), DateTime(2026, 11, 27, 18, 30));
-    expect(WorkPolicy.isPastCheckOutCutoff(DateTime(2026, 11, 27, 18, 30)), isFalse);
-    expect(WorkPolicy.isPastCheckOutCutoff(DateTime(2026, 11, 27, 18, 31)), isTrue);
+    expect(WorkPolicy.isPastCheckOutCutoff(DateTime(2026, 11, 27, 18, 0)), isFalse);
+    expect(WorkPolicy.isPastCheckOutCutoff(DateTime(2026, 11, 27, 18, 1)), isTrue);
   });
 }

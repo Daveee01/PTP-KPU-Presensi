@@ -4,10 +4,12 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { adminAuth, adminDb } from '@/lib/firebase-admin';
 import { resolveEmployeeWfhDays, resolveUnitDisplay } from '@/lib/constants';
 import {
-  CHECK_OUT_GRACE_MINUTES,
+  CHECK_IN_CLOSE_MINUTES,
+  CHECK_IN_OPEN_MINUTES,
+  CHECK_OUT_CLOSE_MINUTES,
   DEFAULT_WORK_HOURS,
   formatMinutesClock,
-  getWorkdayEndMinutes,
+  isBeforeCheckInOpen,
   isPastCheckInCutoff,
   isPastCheckOutCutoff,
 } from '@/lib/attendance-policy';
@@ -257,12 +259,23 @@ export async function POST(req: NextRequest) {
           { status: 409 }
         );
       }
-      if (isPastCheckInCutoff(wita, wh)) {
-        const endClock = formatMinutesClock(getWorkdayEndMinutes(wita.weekday, wh));
+      if (isBeforeCheckInOpen(wita)) {
+        const openClock = formatMinutesClock(CHECK_IN_OPEN_MINUTES);
+        const closeClock = formatMinutesClock(CHECK_IN_CLOSE_MINUTES);
         return NextResponse.json(
           {
             success: false,
-            message: `Jam kerja hari ini telah berakhir (batas absen masuk pk. ${endClock} WITA). Presensi masuk sudah ditutup.`,
+            message: `Presensi masuk belum dibuka. Presensi masuk dibuka mulai pk. ${openClock} WITA hingga pk. ${closeClock} WITA.`,
+          },
+          { status: 400 }
+        );
+      }
+      if (isPastCheckInCutoff(wita)) {
+        const closeClock = formatMinutesClock(CHECK_IN_CLOSE_MINUTES);
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Batas waktu presensi masuk hari ini telah berakhir (pk. ${closeClock} WITA). Presensi masuk sudah ditutup.`,
           },
           { status: 400 }
         );
@@ -327,10 +340,8 @@ export async function POST(req: NextRequest) {
         { status: 409 }
       );
     }
-    if (isPastCheckOutCutoff(wita, wh)) {
-      const maxOutClock = formatMinutesClock(
-        getWorkdayEndMinutes(wita.weekday, wh) + CHECK_OUT_GRACE_MINUTES
-      );
+    if (isPastCheckOutCutoff(wita)) {
+      const maxOutClock = formatMinutesClock(CHECK_OUT_CLOSE_MINUTES);
       return NextResponse.json(
         {
           success: false,

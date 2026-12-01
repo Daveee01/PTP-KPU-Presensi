@@ -104,6 +104,11 @@ class EmployeeProfileTab extends StatelessWidget {
                 'Istirahat / ISHOMA',
                 '12:00–13:00 (Sen–Kam) • 11:30–13:30 (Jum)',
               ),
+              const Divider(height: 20),
+              _infoRow(
+                'Batas Presensi',
+                'Masuk 06:00–09:00 • Pulang maks. 18:00 WITA',
+              ),
             ],
           ),
         ),

@@ -9,6 +9,7 @@ import {
   haversineMeters,
   computeWorkedMinutes,
   evaluateAttendanceStatus,
+  isBeforeCheckInOpen,
   isPastCheckInCutoff,
   isPastCheckOutCutoff,
 } from '../src/attendance_service.js';
@@ -290,20 +291,32 @@ test('attendance_service enforces WITA server time, holidays, geofence, WFH sche
   assert.equal(tahapanWfhRes.mode, 'WFH');
   assert.equal(tahapanWfhRes.dateKey, '2026-12-25');
 
-  // Work-hours cutoff checks: Mon-Thu check_in <= 16:00, check_out <= 18:00; Fri <= 16:30 / <= 18:30
-  assert.equal(isPastCheckInCutoff({ weekday: 4, hour: 16, minute: 0 }), false);
-  assert.equal(isPastCheckInCutoff({ weekday: 4, hour: 16, minute: 1 }), true);
-  assert.equal(isPastCheckOutCutoff({ weekday: 4, hour: 18, minute: 0 }), false);
-  assert.equal(isPastCheckOutCutoff({ weekday: 4, hour: 18, minute: 1 }), true);
-  assert.equal(isPastCheckInCutoff({ weekday: 5, hour: 16, minute: 30 }), false);
-  assert.equal(isPastCheckInCutoff({ weekday: 5, hour: 16, minute: 31 }), true);
-  assert.equal(isPastCheckOutCutoff({ weekday: 5, hour: 18, minute: 30 }), false);
-  assert.equal(isPastCheckOutCutoff({ weekday: 5, hour: 18, minute: 31 }), true);
+  // Attendance time window checks: check_in 06:00-09:00 WITA, check_out <= 18:00 WITA
+  assert.equal(isBeforeCheckInOpen({ hour: 5, minute: 59 }), true);
+  assert.equal(isBeforeCheckInOpen({ hour: 6, minute: 0 }), false);
+  assert.equal(isPastCheckInCutoff({ hour: 9, minute: 0 }), false);
+  assert.equal(isPastCheckInCutoff({ hour: 9, minute: 1 }), true);
+  assert.equal(isPastCheckOutCutoff({ hour: 18, minute: 0 }), false);
+  assert.equal(isPastCheckOutCutoff({ hour: 18, minute: 1 }), true);
 
-  // Check-in past 16:00 on a Monday (2026-11-30 16:05 WITA = 08:05 UTC) is rejected
+  // Check-in before 06:00 WITA on Monday (2026-11-30 05:50 WITA = 2026-11-29T21:50:00Z) is rejected
+  const svcTooEarlyIn = createAttendanceService({
+    db,
+    clock: () => new Date('2026-11-29T21:50:00.000Z'),
+    fieldValue: fakeFieldValue,
+  });
+  await assert.rejects(
+    svcTooEarlyIn.recordAttendance({
+      ...authReq,
+      data: { action: 'check_in', authMethod: 'biometric', latitude: 1.4748, longitude: 124.8421, accuracyMeters: 10 },
+    }),
+    (e) => e.code === 'failed-precondition'
+  );
+
+  // Check-in past 09:00 WITA on Monday (2026-11-30 09:05 WITA = 01:05 UTC) is rejected
   const svcPastIn = createAttendanceService({
     db,
-    clock: () => new Date('2026-11-30T08:05:00.000Z'),
+    clock: () => new Date('2026-11-30T01:05:00.000Z'),
     fieldValue: fakeFieldValue,
   });
   await assert.rejects(
@@ -314,10 +327,10 @@ test('attendance_service enforces WITA server time, holidays, geofence, WFH sche
     (e) => e.code === 'failed-precondition'
   );
 
-  // Check-out past 18:30 on Friday Tahapan (2026-12-25 18:35 WITA = 10:35 UTC) is rejected
+  // Check-out past 18:00 WITA on Friday Tahapan (2026-12-25 18:05 WITA = 10:05 UTC) is rejected
   const svcPastOut = createAttendanceService({
     db,
-    clock: () => new Date('2026-12-25T10:35:00.000Z'),
+    clock: () => new Date('2026-12-25T10:05:00.000Z'),
     fieldValue: fakeFieldValue,
   });
   await assert.rejects(

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   parseToWitaParts,
   evaluateRecordTiming,
+  isBeforeCheckInOpen,
   isPastCheckInCutoff,
   isPastCheckOutCutoff,
 } from '../attendance-policy.ts';
@@ -43,16 +44,14 @@ test('evaluateRecordTiming detects on-time, late, early leave, and missed check-
   assert.equal(late.status, 'Terlambat');
 });
 
-test('isPastCheckInCutoff and isPastCheckOutCutoff enforce Mon-Thu (16:00/18:00) and Fri (16:30/18:30) limits', () => {
-  // Thursday (weekday=4): check-in cutoff 16:00, check-out cutoff 18:00
-  assert.equal(isPastCheckInCutoff({ weekday: 4, hour: 16, minute: 0 }), false);
-  assert.equal(isPastCheckInCutoff({ weekday: 4, hour: 16, minute: 1 }), true);
-  assert.equal(isPastCheckOutCutoff({ weekday: 4, hour: 18, minute: 0 }), false);
-  assert.equal(isPastCheckOutCutoff({ weekday: 4, hour: 18, minute: 1 }), true);
+test('check-in window (06:00-09:00) and check-out cutoff (18:00) are enforced accurately', () => {
+  // Check-in opens at 06:00 WITA and closes after 09:00 WITA
+  assert.equal(isBeforeCheckInOpen({ hour: 5, minute: 59 }), true);
+  assert.equal(isBeforeCheckInOpen({ hour: 6, minute: 0 }), false);
+  assert.equal(isPastCheckInCutoff({ hour: 9, minute: 0 }), false);
+  assert.equal(isPastCheckInCutoff({ hour: 9, minute: 1 }), true);
 
-  // Friday (weekday=5): check-in cutoff 16:30, check-out cutoff 18:30
-  assert.equal(isPastCheckInCutoff({ weekday: 5, hour: 16, minute: 30 }), false);
-  assert.equal(isPastCheckInCutoff({ weekday: 5, hour: 16, minute: 31 }), true);
-  assert.equal(isPastCheckOutCutoff({ weekday: 5, hour: 18, minute: 30 }), false);
-  assert.equal(isPastCheckOutCutoff({ weekday: 5, hour: 18, minute: 31 }), true);
+  // Check-out closes after 18:00 WITA
+  assert.equal(isPastCheckOutCutoff({ hour: 18, minute: 0 }), false);
+  assert.equal(isPastCheckOutCutoff({ hour: 18, minute: 1 }), true);
 });
